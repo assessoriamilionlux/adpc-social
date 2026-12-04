@@ -24,7 +24,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="./css/styles.css?v=2.6" />
+  <link rel="stylesheet" href="./css/styles.css?v=2.7" />
 
   <!-- Structured Data (SEO) -->
   <script type="application/ld+json">
@@ -667,6 +667,44 @@
             </button>
           </article>
         </div>
+
+        <!-- Espaço oficial para Apoio via PIX e Transferência Bancária -->
+        <div class="pix-panel" id="apoio-pix" aria-labelledby="pix-title">
+          <div class="pix-qr-box" id="public-pix-qr">
+            <span>QR CODE PIX<br />ADPC</span>
+            <small style="font-weight: 500; color: #52677b; margin-top: 4px;">Aguardando inserção pela diretoria</small>
+          </div>
+          <div>
+            <span class="eyebrow" style="margin-bottom: 0.4rem;">Apoio Direto aos Projetos Sociais</span>
+            <h3 id="pix-title" style="margin-bottom: 0.35rem;">Contribua via PIX ou Transferência Bancária</h3>
+            <p style="margin: 0; font-size: 0.9rem; color: var(--ink-on-dark-muted);">
+              Toda contribuição apoia materiais esportivos, uniformes e atividades do Projeto Bom na Escola, Bom de Bola.
+            </p>
+            <div class="pix-details-grid">
+              <div class="pix-field">
+                <small>Chave PIX</small>
+                <strong id="public-pix-key">A informar pela diretoria</strong>
+              </div>
+              <div class="pix-field">
+                <small>Favorecido / CNPJ</small>
+                <strong>Associação Desportiva Porto Colegiense · 07.359.564/0001-64</strong>
+              </div>
+              <div class="pix-field">
+                <small>Banco · Agência · Conta</small>
+                <strong id="public-bank-info">Dados bancários a informar pela diretoria</strong>
+              </div>
+              <div class="pix-field">
+                <small>Código PIX (Copia e Cola)</small>
+                <strong id="public-pix-code">A informar pela diretoria</strong>
+              </div>
+            </div>
+            <div class="pix-actions">
+              <button type="button" class="btn btn--gold btn--sm" id="copy-pix-key-btn">Copiar Chave PIX</button>
+              <button type="button" class="btn btn--outline-light btn--sm" id="copy-pix-code-btn">Copiar Código PIX</button>
+              <span id="pix-copy-status" style="font-size: 0.82rem; color: var(--adpc-gold); align-self: center;" role="status" aria-live="polite"></span>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   </main>
@@ -733,7 +771,10 @@
         <h3 id="interest-title">Manifestação de Interesse</h3>
         <p class="modal__subtitle">Atendimento direto com a coordenação da ADPC</p>
       </div>
-      <button type="button" class="modal__close" data-close-modal="" aria-label="Fechar janela">✕</button>
+      <div class="modal__controls">
+        <button type="button" class="modal__close" data-toggle-max="" aria-label="Maximizar ou restaurar janela" title="Maximizar / Restaurar">⤢</button>
+        <button type="button" class="modal__close" data-close-modal="" aria-label="Fechar janela" title="Fechar">✕</button>
+      </div>
     </div>
     <div class="modal__body">
       <form id="interest-form">
@@ -780,7 +821,10 @@
           <p class="modal__subtitle">Projeto Bom na Escola, Bom de Bola · Formulário Oficial</p>
         </div>
       </div>
-      <button type="button" class="modal__close" id="reg-close-btn" aria-label="Fechar formulário">✕</button>
+      <div class="modal__controls">
+        <button type="button" class="modal__close" data-toggle-max="" aria-label="Maximizar ou restaurar janela" title="Maximizar / Restaurar">⤢</button>
+        <button type="button" class="modal__close" id="reg-close-btn" aria-label="Fechar formulário" title="Fechar">✕</button>
+      </div>
     </div>
 
     <div class="modal__body">
@@ -1238,11 +1282,14 @@
       <div class="modal__brand">
         <img class="modal__crest" src="./assets/escudo-adpc.jpg" alt="Escudo oficial ADPC" width="46" height="46" />
         <div>
-          <h3 id="admin-title">Ambiente de Dados &amp; Transparência — ADPC</h3>
-          <p class="modal__subtitle">Armazenamento persistente para consulta pública e gestão de inscritos</p>
+          <h3 id="admin-title">Ambiente de Dados — ADPC</h3>
+          <p class="modal__subtitle">Transparência, inscritos e dados de apoio</p>
         </div>
       </div>
-      <button type="button" class="modal__close" data-close-modal="" aria-label="Fechar janela">✕</button>
+      <div class="modal__controls">
+        <button type="button" class="modal__close" data-toggle-max="" aria-label="Maximizar ou restaurar janela" title="Maximizar / Restaurar">⤢</button>
+        <button type="button" class="modal__close" data-close-modal="" aria-label="Fechar janela" title="Fechar">✕</button>
+      </div>
     </div>
     <div class="modal__body">
       <!-- PIN Gate -->
@@ -1266,6 +1313,7 @@
         <div class="admin-tabs" role="tablist" aria-label="Seções do ambiente de dados">
           <button type="button" class="admin-tab" role="tab" aria-selected="true" data-admin-tab="docs">Documentos da Transparência</button>
           <button type="button" class="admin-tab" role="tab" aria-selected="false" data-admin-tab="regs">Atletas Inscritos</button>
+          <button type="button" class="admin-tab" role="tab" aria-selected="false" data-admin-tab="pix">PIX &amp; Conta Bancária</button>
           <button type="button" class="admin-tab" role="tab" aria-selected="false" data-admin-tab="backup">Backup &amp; Exportação</button>
         </div>
 
@@ -1327,7 +1375,36 @@
           <div class="admin-list" id="admin-regs-list"></div>
         </div>
 
-        <!-- Tab 3: Backup & Restore -->
+        <!-- Tab 3: PIX & Bank Account Settings -->
+        <div data-admin-panel="pix" hidden>
+          <h4 style="margin-top: 0;">Configurar PIX e Dados Bancários para Apoio Social</h4>
+          <form id="admin-pix-form">
+            <div class="form-grid">
+              <label class="form-field">
+                Chave PIX oficial
+                <input type="text" id="cfg-pix-key" class="field-input" placeholder="Ex.: 07.359.564/0001-64 ou e-mail" />
+              </label>
+              <label class="form-field">
+                Banco / Agência / Conta
+                <input type="text" id="cfg-bank-info" class="field-input" placeholder="Ex.: Banco do Brasil · Ag. 0000-0 · C/C 00000-0" />
+              </label>
+              <label class="form-field form-grid--full">
+                Código PIX (Copia e Cola)
+                <textarea id="cfg-pix-code" class="field-textarea" rows="2" placeholder="Cole aqui o código EMV do PIX Copia e Cola"></textarea>
+              </label>
+              <label class="form-field form-grid--full">
+                Imagem do QR Code PIX (opcional — PNG/JPG)
+                <input type="file" id="cfg-pix-qr" class="field-input" accept="image/png,image/jpeg,image/webp" />
+              </label>
+            </div>
+            <div style="margin-top: 1rem; display: flex; gap: 0.75rem; align-items: center;">
+              <button type="submit" class="btn btn--primary btn--sm">Salvar Dados de Apoio</button>
+              <span id="admin-pix-status" class="wizard-status" style="margin: 0;"></span>
+            </div>
+          </form>
+        </div>
+
+        <!-- Tab 4: Backup & Restore -->
         <div data-admin-panel="backup" hidden>
           <h4 style="margin-top: 0;">Backup Completo da Base de Dados</h4>
           <p style="color: var(--ink-secondary); font-size: 0.9rem;">
@@ -1346,7 +1423,7 @@
     </div>
   </dialog>
 
-  <script src="./js/storage.js?v=2.6" defer></script>
-  <script src="./js/app.js?v=2.6" defer></script>
+  <script src="./js/storage.js?v=2.7" defer></script>
+  <script src="./js/app.js?v=2.7" defer></script>
 </body>
 </html>

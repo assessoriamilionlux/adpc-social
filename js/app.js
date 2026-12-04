@@ -552,7 +552,18 @@
 
   document.querySelectorAll('[data-close-modal]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      btn.closest('dialog')?.close();
+      const dlg = btn.closest('dialog');
+      dlg?.classList.remove('is-maximized');
+      dlg?.close();
+    });
+  });
+
+  document.querySelectorAll('[data-toggle-max]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const dlg = btn.closest('dialog');
+      if (!dlg) return;
+      const isMax = dlg.classList.toggle('is-maximized');
+      btn.textContent = isMax ? '⤡' : '⤢';
     });
   });
 
@@ -1337,7 +1348,95 @@
     e.target.value = '';
   });
 
+  /* ------------------------------------------------------------------------
+     10. PIX & Bank Support Area (Public Copy + Admin Config)
+     ------------------------------------------------------------------------ */
+  const PIX_CONFIG_KEY = 'adpc_pix_support_v1';
+  const publicPixKey = document.getElementById('public-pix-key');
+  const publicBankInfo = document.getElementById('public-bank-info');
+  const publicPixCode = document.getElementById('public-pix-code');
+  const publicPixQr = document.getElementById('public-pix-qr');
+  const copyPixKeyBtn = document.getElementById('copy-pix-key-btn');
+  const copyPixCodeBtn = document.getElementById('copy-pix-code-btn');
+  const pixCopyStatus = document.getElementById('pix-copy-status');
+  const adminPixForm = document.getElementById('admin-pix-form');
+  const adminPixStatus = document.getElementById('admin-pix-status');
+
+  const getPixConfig = () => {
+    try {
+      return JSON.parse(localStorage.getItem(PIX_CONFIG_KEY) || '{}');
+    } catch {
+      return {};
+    }
+  };
+
+  const renderPixPublic = () => {
+    const cfg = getPixConfig();
+    if (publicPixKey) publicPixKey.textContent = cfg.pixKey || 'A informar pela diretoria';
+    if (publicBankInfo) publicBankInfo.textContent = cfg.bankInfo || 'Dados bancários a informar pela diretoria';
+    if (publicPixCode) publicPixCode.textContent = cfg.pixCode || 'A informar pela diretoria';
+    if (publicPixQr) {
+      if (cfg.qrDataUrl && /^data:image\/(png|jpeg|webp);base64,/i.test(cfg.qrDataUrl)) {
+        publicPixQr.innerHTML = `<img src="${escapeHtml(cfg.qrDataUrl)}" alt="QR Code PIX oficial da ADPC" />`;
+      } else {
+        publicPixQr.innerHTML = `<span>QR CODE PIX<br />ADPC</span><small style="font-weight: 500; color: #52677b; margin-top: 4px;">Aguardando inserção pela diretoria</small>`;
+      }
+    }
+    const kEl = document.getElementById('cfg-pix-key');
+    const bEl = document.getElementById('cfg-bank-info');
+    const cEl = document.getElementById('cfg-pix-code');
+    if (kEl) kEl.value = cfg.pixKey || '';
+    if (bEl) bEl.value = cfg.bankInfo || '';
+    if (cEl) cEl.value = cfg.pixCode || '';
+  };
+
+  const copyTextWithFeedback = async (value, label) => {
+    if (!value) {
+      if (pixCopyStatus) pixCopyStatus.textContent = `${label} ainda não configurado pela diretoria.`;
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(value);
+      if (pixCopyStatus) pixCopyStatus.textContent = `${label} copiado com sucesso!`;
+    } catch {
+      if (pixCopyStatus) pixCopyStatus.textContent = `Copie manualmente: ${value}`;
+    }
+  };
+
+  copyPixKeyBtn?.addEventListener('click', () => copyTextWithFeedback(getPixConfig().pixKey, 'Chave PIX'));
+  copyPixCodeBtn?.addEventListener('click', () => copyTextWithFeedback(getPixConfig().pixCode, 'Código PIX'));
+
+  adminPixForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const prev = getPixConfig();
+    const qrFile = document.getElementById('cfg-pix-qr')?.files?.[0];
+    let qrDataUrl = prev.qrDataUrl || '';
+    if (qrFile) {
+      if (qrFile.size > 5 * 1024 * 1024) {
+        if (adminPixStatus) {
+          adminPixStatus.textContent = 'Imagem do QR Code deve ter no máximo 5 MB.';
+          adminPixStatus.classList.add('wizard-status--error');
+        }
+        return;
+      }
+      qrDataUrl = await readFileAsDataUrl(qrFile);
+    }
+    const nextCfg = {
+      pixKey: (document.getElementById('cfg-pix-key')?.value || '').trim(),
+      bankInfo: (document.getElementById('cfg-bank-info')?.value || '').trim(),
+      pixCode: (document.getElementById('cfg-pix-code')?.value || '').trim(),
+      qrDataUrl,
+    };
+    localStorage.setItem(PIX_CONFIG_KEY, JSON.stringify(nextCfg));
+    renderPixPublic();
+    if (adminPixStatus) {
+      adminPixStatus.classList.remove('wizard-status--error');
+      adminPixStatus.textContent = 'Dados de PIX e conta salvos e publicados na seção de apoio!';
+    }
+  });
+
   // Boot
   renderWizard();
+  renderPixPublic();
   updateTransparencyKPIs();
 })();
