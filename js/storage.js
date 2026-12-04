@@ -141,6 +141,7 @@ window.ADPCStorage = (() => {
     'application/pdf',
     'image/png',
     'image/jpeg',
+    'image/webp',
     'text/csv',
     'application/vnd.ms-excel',
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -200,17 +201,37 @@ window.ADPCStorage = (() => {
     });
   };
 
+  const findRegistrationByCPF = async (cpf) => {
+    const clean = String(cpf || '').replace(/\D/g, '');
+    if (!clean) return null;
+    const all = await getAllRegistrations();
+    return all.find((r) => String(r.cpf || '').replace(/\D/g, '') === clean) || null;
+  };
+
   const saveRegistration = async (data) => {
-    const num = String(Math.floor(1000 + Math.random() * 9000));
-    const protocol = `ADPC-${new Date().getFullYear()}-${num}`;
+    const existing = await findRegistrationByCPF(data.cpf);
+    if (existing) {
+      return { duplicate: true, record: existing };
+    }
+
+    const all = await getAllRegistrations();
+    const used = new Set(all.map((r) => r.protocol));
+    const year = new Date().getFullYear();
+    let seq = all.length + 1;
+    let protocol = `ADPC-${year}-${String(seq).padStart(4, '0')}`;
+    while (used.has(protocol)) {
+      seq += 1;
+      protocol = `ADPC-${year}-${String(seq).padStart(4, '0')}`;
+    }
+
     const record = {
-      id: `reg-${Date.now()}`,
+      id: `reg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       protocol,
       createdAt: new Date().toISOString(),
       ...data,
     };
     await tx(STORE_REGS, 'readwrite', (s) => s.put(record));
-    return record;
+    return { duplicate: false, record };
   };
 
   const deleteRegistration = async (id) => {
@@ -259,6 +280,7 @@ window.ADPCStorage = (() => {
     saveDoc,
     deleteDoc,
     getAllRegistrations,
+    findRegistrationByCPF,
     saveRegistration,
     deleteRegistration,
     exportBackupJSON,

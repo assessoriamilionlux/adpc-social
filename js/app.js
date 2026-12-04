@@ -39,6 +39,44 @@
     return `${d}/${m}/${y}`;
   };
 
+  const isValidCPF = (rawCpf) => {
+    const cpf = String(rawCpf || '').replace(/\D/g, '');
+    if (cpf.length !== 11 || /^(\d)\1{10}$/.test(cpf)) return false;
+    let sum = 0;
+    for (let i = 0; i < 9; i += 1) sum += parseInt(cpf[i], 10) * (10 - i);
+    let d1 = (sum * 10) % 11;
+    if (d1 === 10) d1 = 0;
+    if (d1 !== parseInt(cpf[9], 10)) return false;
+    sum = 0;
+    for (let i = 0; i < 10; i += 1) sum += parseInt(cpf[i], 10) * (11 - i);
+    let d2 = (sum * 10) % 11;
+    if (d2 === 10) d2 = 0;
+    return d2 === parseInt(cpf[10], 10);
+  };
+
+  const resizePhotoToDataUrl = (file) =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Falha ao ler foto'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Imagem inválida'));
+        img.onload = () => {
+          const maxW = 300;
+          const maxH = 400;
+          const scale = Math.min(maxW / img.width, maxH / img.height, 1);
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', 0.85));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
   /* ------------------------------------------------------------------------
      1. Sticky Header & Mobile Navigation
      ------------------------------------------------------------------------ */
@@ -307,7 +345,6 @@
             <p>${escapeHtml(d.summary)}</p>
           </div>
           <div class="doc-item__actions">
-            <span class="doc-badge">${escapeHtml(d.status || 'Publicado')}</span>
             ${actionBtn}
           </div>
         </article>`;
@@ -354,11 +391,16 @@
       return;
     }
 
+    const photoHtml =
+      data.fotoDataUrl && /^data:image\/(jpeg|png|webp);base64,/i.test(data.fotoDataUrl)
+        ? `<div class="photo-box photo-box--filled"><img class="photo-img" src="${escapeHtml(data.fotoDataUrl)}" alt="Foto 3×4 do aluno" /></div>`
+        : `<div class="photo-box">FOTO<br />3 × 4</div>`;
+
     win.document.write(`<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8" />
-<title>Ficha de Inscrição Oficial — ADPC</title>
+<title>Ficha de Inscrição Oficial — Associação Desportiva Porto Colegiense</title>
 <style>
   @page { size: A4; margin: 14mm; }
   * { box-sizing: border-box; }
@@ -369,7 +411,9 @@
   .sheet-org h1 { font-size: 15px; margin: 0 0 3px; color: #041526; letter-spacing: 0.02em; }
   .sheet-org p { margin: 1px 0; font-size: 11px; color: #334155; }
   .sheet-title { display: inline-block; margin-top: 6px; padding: 3px 10px; background: #0066b3; color: #fff; font-weight: 700; font-size: 11px; border-radius: 3px; letter-spacing: 0.04em; }
-  .photo-box { width: 78px; height: 96px; border: 1.5px dashed #64748b; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 10px; color: #64748b; font-weight: 700; border-radius: 4px; }
+  .photo-box { width: 78px; height: 96px; border: 1.5px dashed #64748b; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 10px; color: #64748b; font-weight: 700; border-radius: 4px; overflow: hidden; }
+  .photo-box--filled { border: 1.5px solid #041526; }
+  .photo-img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .protocol { text-align: right; font-size: 11px; font-weight: 700; color: #0066b3; margin-bottom: 8px; }
   h2 { font-size: 11.5px; background: #041526; color: #fff; padding: 5px 10px; margin: 12px 0 7px; text-transform: uppercase; letter-spacing: 0.06em; border-left: 4px solid #ffb800; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 18px; }
@@ -392,12 +436,12 @@
   <header class="sheet-head">
     <img class="sheet-crest" src="${escapeHtml(crestUrl)}" alt="Escudo Oficial ADPC" />
     <div class="sheet-org">
-      <h1>ASSOCIAÇÃO DESPORTIVA PORTO COLEGIENSE — ADPC</h1>
+      <h1>ASSOCIAÇÃO DESPORTIVA PORTO COLEGIENSE</h1>
       <p>PORTO REAL DO COLÉGIO – ALAGOAS · CNPJ: 07.359.564/0001-64</p>
       <p>Reconhecida como de Utilidade Pública Municipal (Lei nº 030/2005) e Estadual (Lei nº 6.740/2006) · CNEAS/SUAS Concluído</p>
       <span class="sheet-title">FORMULÁRIO OFICIAL DE INSCRIÇÃO — BOM NA ESCOLA, BOM DE BOLA</span>
     </div>
-    <div class="photo-box">FOTO<br />3 × 4</div>
+    ${photoHtml}
   </header>
 
   <h2>1. Informações da Turma</h2>
@@ -531,21 +575,49 @@
   const wizardPrev = document.getElementById('wizard-prev');
   const wizardNext = document.getElementById('wizard-next');
   const wizardClear = document.getElementById('wizard-clear');
-  const wizardPrint = document.getElementById('wizard-print');
   const wizardStepLabel = document.getElementById('wizard-step-label');
   const wizardStepPct = document.getElementById('wizard-step-pct');
   const wizardBar = document.getElementById('wizard-bar');
   const wizardBarFill = document.getElementById('wizard-bar-fill');
   const wizardStatus = document.getElementById('wizard-status');
-  const wizardSuccessBox = document.getElementById('wizard-success-box');
-  const wizardProtocolTitle = document.getElementById('wizard-protocol-title');
-  const wizardProtocolDesc = document.getElementById('wizard-protocol-desc');
-  const wizardPrintFinal = document.getElementById('wizard-print-final');
-  const wizardWhatsappFinal = document.getElementById('wizard-whatsapp-final');
-  const wizardNewReg = document.getElementById('wizard-new-reg');
+  const regFotoInput = document.getElementById('reg-foto-input');
+  const fotoPreviewWrap = document.getElementById('foto-preview-wrap');
+  const fotoPreviewImg = document.getElementById('foto-preview-img');
+  const regToast = document.getElementById('reg-toast');
+  const regToastTitle = document.getElementById('reg-toast-title');
+  const regToastDesc = document.getElementById('reg-toast-desc');
+  const regToastClose = document.getElementById('reg-toast-close');
+  const regToastPrint = document.getElementById('reg-toast-print');
+  const regToastWhatsapp = document.getElementById('reg-toast-whatsapp');
 
   let currentStep = 0;
   let lastSavedRegistration = null;
+  let currentPhotoDataUrl = '';
+  let isSubmittingReg = false;
+
+  regFotoInput?.addEventListener('change', async () => {
+    const file = regFotoInput.files?.[0];
+    if (!file) {
+      currentPhotoDataUrl = '';
+      if (fotoPreviewWrap) fotoPreviewWrap.hidden = true;
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      regFotoInput.setCustomValidity('A foto deve ter no máximo 10 MB.');
+      regFotoInput.reportValidity();
+      return;
+    }
+    regFotoInput.setCustomValidity('');
+    try {
+      currentPhotoDataUrl = await resizePhotoToDataUrl(file);
+      if (fotoPreviewImg) fotoPreviewImg.src = currentPhotoDataUrl;
+      if (fotoPreviewWrap) fotoPreviewWrap.hidden = false;
+    } catch {
+      currentPhotoDataUrl = '';
+      regFotoInput.setCustomValidity('Envie uma imagem válida (JPG, PNG ou WebP).');
+      regFotoInput.reportValidity();
+    }
+  });
 
   const collectFormData = () => {
     if (!regForm) return {};
@@ -627,10 +699,8 @@
 
     if (wizardPrev) wizardPrev.disabled = currentStep === 0;
     if (wizardNext) {
-      wizardNext.textContent = currentStep === total - 1 ? 'Concluir e Salvar Inscrição ✓' : 'Continuar →';
-    }
-    if (wizardPrint) {
-      wizardPrint.hidden = currentStep !== total - 1;
+      wizardNext.disabled = false;
+      wizardNext.textContent = currentStep === total - 1 ? 'Registre-se ✓' : 'Continuar →';
     }
     if (wizardStatus) {
       wizardStatus.textContent = '';
@@ -661,7 +731,7 @@
       if (unit && regUnidade) {
         regUnidade.value = unit;
       }
-      if (wizardSuccessBox) wizardSuccessBox.hidden = true;
+      isSubmittingReg = false;
       renderWizard();
       modalRegistration?.showModal();
     });
@@ -679,8 +749,8 @@
     if (!confirm('Deseja limpar todos os campos preenchidos do formulário?')) return;
     regForm?.reset();
     localStorage.removeItem(DRAFT_KEY);
-    lastSavedRegistration = null;
-    if (wizardSuccessBox) wizardSuccessBox.hidden = true;
+    currentPhotoDataUrl = '';
+    if (fotoPreviewWrap) fotoPreviewWrap.hidden = true;
     currentStep = 0;
     renderWizard();
   });
@@ -691,6 +761,13 @@
 
     const fields = Array.from(activeFieldset.querySelectorAll('input, select, textarea'));
     for (const field of fields) {
+      if (field.getAttribute('data-mask') === 'cpf') {
+        if (!isValidCPF(field.value)) {
+          field.setCustomValidity('CPF inválido. Informe um CPF brasileiro válido.');
+        } else {
+          field.setCustomValidity('');
+        }
+      }
       if (!field.checkValidity()) {
         field.reportValidity();
         return false;
@@ -708,7 +785,18 @@
     return true;
   };
 
+  const DOC_FIELD_LABELS = [
+    ['doc_cpf_aluno', 'CPF do Aluno'],
+    ['doc_rg_aluno', 'RG do Aluno'],
+    ['doc_certidao_aluno', 'Certidão de Nascimento'],
+    ['doc_declaracao', 'Declaração Escolar'],
+    ['doc_matricula', 'Comprovante de Matrícula'],
+    ['doc_cpf_resp', 'CPF do Responsável'],
+    ['doc_rg_resp', 'RG do Responsável'],
+  ];
+
   wizardNext?.addEventListener('click', async () => {
+    if (isSubmittingReg) return;
     if (!validateCurrentStep()) return;
 
     if (currentStep < wizardSteps.length - 1) {
@@ -718,55 +806,111 @@
       return;
     }
 
-    // Final Step: Save to IndexedDB
-    const formData = collectFormData();
+    // Final Step: Lock button immediately to guarantee single unique protocol
+    isSubmittingReg = true;
+    if (wizardNext) {
+      wizardNext.disabled = true;
+      wizardNext.textContent = 'Registrando...';
+    }
+
     try {
-      const saved = await window.ADPCStorage.saveRegistration(formData);
+      const formData = collectFormData();
+
+      // Guarantee photo is read and attached
+      const photoFile = regFotoInput?.files?.[0];
+      if (!currentPhotoDataUrl && photoFile) {
+        currentPhotoDataUrl = await resizePhotoToDataUrl(photoFile);
+      }
+      if (!currentPhotoDataUrl) {
+        isSubmittingReg = false;
+        if (wizardNext) {
+          wizardNext.disabled = false;
+          wizardNext.textContent = 'Registre-se ✓';
+        }
+        if (wizardStatus) {
+          wizardStatus.textContent = 'A Foto 3×4 do aluno é obrigatória para concluir o registro.';
+          wizardStatus.classList.add('wizard-status--error');
+        }
+        return;
+      }
+      formData.fotoDataUrl = currentPhotoDataUrl;
+
+      // Read all optional document attachments so the board can access them in Admin
+      const anexos = [];
+      for (const [fieldName, label] of DOC_FIELD_LABELS) {
+        const input = regForm?.querySelector(`input[name="${fieldName}"]`);
+        const file = input?.files?.[0];
+        if (file) {
+          const dataUrl = await readFileAsDataUrl(file);
+          anexos.push({ label, fileName: file.name, dataUrl });
+        }
+      }
+      formData.anexos = anexos;
+
+      const result = await window.ADPCStorage.saveRegistration(formData);
+
+      if (result.duplicate) {
+        isSubmittingReg = false;
+        if (wizardNext) {
+          wizardNext.disabled = false;
+          wizardNext.textContent = 'Registre-se ✓';
+        }
+        if (wizardStatus) {
+          wizardStatus.textContent = `Este CPF já possui inscrição registrada sob o protocolo exclusivo ${result.record.protocol}. Não é permitido duplicar cadastro.`;
+          wizardStatus.classList.add('wizard-status--error');
+        }
+        return;
+      }
+
+      const saved = result.record;
       lastSavedRegistration = saved;
       localStorage.removeItem(DRAFT_KEY);
+      regForm?.reset();
+      currentPhotoDataUrl = '';
+      if (fotoPreviewWrap) fotoPreviewWrap.hidden = true;
+      currentStep = 0;
       await updateTransparencyKPIs();
 
-      if (wizardProtocolTitle) {
-        wizardProtocolTitle.textContent = `Inscrição concluída! Protocolo: ${saved.protocol}`;
+      // Close modal and redirect immediately to home page (#inicio)
+      modalRegistration?.close();
+      isSubmittingReg = false;
+      window.location.hash = '#inicio';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+
+      // Show exclusive protocol confirmation toast on Home
+      if (regToastTitle) {
+        regToastTitle.textContent = `Inscrição registrada · Protocolo ${saved.protocol}`;
       }
-      if (wizardProtocolDesc) {
-        wizardProtocolDesc.textContent = `O cadastro de ${saved.atleta || 'atleta'} (${saved.unidade || 'ADPC'}) foi salvo no ambiente da ADPC. Agora você pode imprimir a ficha oficial com o escudo do clube ou confirmar pelo WhatsApp.`;
+      if (regToastDesc) {
+        regToastDesc.textContent = `Cadastro de ${saved.atleta || 'atleta'} concluído com foto 3×4 e ${anexos.length} documento(s) anexado(s).`;
       }
-      if (wizardSuccessBox) {
-        wizardSuccessBox.hidden = false;
-        wizardSuccessBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }
+      if (regToast) regToast.hidden = false;
     } catch (err) {
+      isSubmittingReg = false;
+      if (wizardNext) {
+        wizardNext.disabled = false;
+        wizardNext.textContent = 'Registre-se ✓';
+      }
       if (wizardStatus) {
-        wizardStatus.textContent = 'Erro ao salvar inscrição no armazenamento local. Tente novamente.';
+        wizardStatus.textContent = 'Erro ao registrar inscrição. Verifique os anexos e tente novamente.';
         wizardStatus.classList.add('wizard-status--error');
       }
     }
   });
 
-  wizardPrint?.addEventListener('click', () => {
-    const data = lastSavedRegistration || collectFormData();
-    printAthleteSheet(data);
+  regToastClose?.addEventListener('click', () => {
+    if (regToast) regToast.hidden = true;
   });
 
-  wizardPrintFinal?.addEventListener('click', () => {
-    const data = lastSavedRegistration || collectFormData();
-    printAthleteSheet(data);
+  regToastPrint?.addEventListener('click', () => {
+    if (lastSavedRegistration) printAthleteSheet(lastSavedRegistration);
   });
 
-  wizardWhatsappFinal?.addEventListener('click', () => {
-    const d = lastSavedRegistration || collectFormData();
-    const text = `Olá, ADPC! Concluí a inscrição no Projeto Bom na Escola, Bom de Bola.\nProtocolo: ${d.protocol || 'Gerado no site'}\nUnidade: ${d.unidade || ''}\nResponsável: ${d.responsavel || ''}\nTelefone: ${d.tel1 || ''}`;
+  regToastWhatsapp?.addEventListener('click', () => {
+    if (!lastSavedRegistration) return;
+    const d = lastSavedRegistration;
+    const text = `Olá, ADPC! Inscrição registrada no Projeto Bom na Escola, Bom de Bola.\nProtocolo exclusivo: ${d.protocol}\nUnidade: ${d.unidade || ''}\nResponsável: ${d.responsavel || ''}\nTelefone: ${d.tel1 || ''}`;
     window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
-  });
-
-  wizardNewReg?.addEventListener('click', () => {
-    regForm?.reset();
-    lastSavedRegistration = null;
-    localStorage.removeItem(DRAFT_KEY);
-    if (wizardSuccessBox) wizardSuccessBox.hidden = true;
-    currentStep = 0;
-    renderWizard();
   });
 
   // Input Masks (CPF, CEP, Phone)
@@ -791,7 +935,12 @@
   };
 
   document.querySelectorAll('[data-mask]').forEach((el) => {
-    el.addEventListener('input', () => applyMask(el));
+    el.addEventListener('input', () => {
+      applyMask(el);
+      if (el.getAttribute('data-mask') === 'cpf') {
+        el.setCustomValidity('');
+      }
+    });
   });
 
   /* ------------------------------------------------------------------------
@@ -976,19 +1125,29 @@
         adminRegsList.innerHTML = `<div class="notice-box">Nenhuma inscrição salva ainda. As fichas concluídas no botão "Inscrever Atleta" aparecerão aqui automaticamente.</div>`;
       } else {
         adminRegsList.innerHTML = regs
-          .map(
-            (r) => `
+          .map((r) => {
+            const anexosHtml = Array.isArray(r.anexos) && r.anexos.length
+              ? `<div class="admin-files">${r.anexos
+                  .filter((a) => window.ADPCStorage?.isSafeFileUrl(a.dataUrl))
+                  .map(
+                    (a) =>
+                      `<a class="admin-file-chip" href="${escapeHtml(a.dataUrl)}" download="${escapeHtml(a.fileName || 'documento')}" target="_blank" rel="noopener noreferrer">${escapeHtml(a.label)} ↓</a>`
+                  )
+                  .join('')}</div>`
+              : '';
+            return `
             <div class="admin-row">
               <div>
                 <strong>${escapeHtml(r.atleta || 'Sem nome')}</strong> · <span style="color: var(--adpc-blue); font-weight: 700;">${escapeHtml(r.protocol || '')}</span><br />
-                <small>${escapeHtml(r.unidade || '')} · Escola: ${escapeHtml(r.escola || '')} · Resp.: ${escapeHtml(r.responsavel || '')} (${escapeHtml(r.tel1 || '')})</small>
+                <small>${escapeHtml(r.unidade || '')} · CPF: ${escapeHtml(r.cpf || '')} · Resp.: ${escapeHtml(r.responsavel || '')} (${escapeHtml(r.tel1 || '')})</small>
+                ${anexosHtml}
               </div>
               <div style="display: flex; gap: 0.4rem;">
                 <button type="button" class="btn btn--primary btn--sm" data-print-reg="${escapeHtml(r.id)}">Imprimir Ficha</button>
                 <button type="button" class="btn btn--outline-dark btn--sm" data-del-reg="${escapeHtml(r.id)}">Excluir</button>
               </div>
-            </div>`
-          )
+            </div>`;
+          })
           .join('');
 
         adminRegsList.querySelectorAll('[data-print-reg]').forEach((btn) => {

@@ -24,7 +24,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="./css/styles.css?v=2.3" />
+  <link rel="stylesheet" href="./css/styles.css?v=2.4" />
 
   <!-- Structured Data (SEO) -->
   <script type="application/ld+json">
@@ -776,7 +776,7 @@
       <div class="modal__brand">
         <img class="modal__crest" src="./assets/escudo-adpc.jpg" alt="Escudo oficial ADPC" width="46" height="46" />
         <div>
-          <h2 id="reg-title">Inscrição de Atletas — ADPC</h2>
+          <h2 id="reg-title">Inscrição de Atletas</h2>
           <p class="modal__subtitle">Projeto Bom na Escola, Bom de Bola · Formulário Oficial</p>
         </div>
       </div>
@@ -1108,24 +1108,57 @@
 
         <!-- Step 7 -->
         <fieldset class="wizard-step" data-step-title="Documentação e Autorização" hidden disabled>
-          <legend>7. Checklist de Documentação e Autorização</legend>
+          <legend>7. Documentação e Autorização</legend>
+
+          <div class="doc-zone doc-zone--student">
+            <h3 class="doc-zone__title">Documentos do Aluno (6 campos)</h3>
+            <div class="form-grid">
+              <label class="form-field form-grid--full">
+                01. Foto 3×4 do aluno (obrigatória para a ficha cadastral) *
+                <input type="file" name="foto" id="reg-foto-input" class="field-input" accept="image/jpeg,image/png,image/webp" required />
+                <div class="photo-preview-wrap" id="foto-preview-wrap" hidden>
+                  <img id="foto-preview-img" class="photo-preview-img" alt="Prévia da foto 3×4 do aluno" />
+                  <small style="color: var(--adpc-blue); font-weight: 600;">Foto carregada — aparecerá automaticamente no campo 3×4 da ficha oficial.</small>
+                </div>
+              </label>
+              <label class="form-field">
+                02. CPF do aluno
+                <input type="file" name="doc_cpf_aluno" class="field-input" accept="image/jpeg,image/png,application/pdf" />
+              </label>
+              <label class="form-field">
+                03. RG do aluno
+                <input type="file" name="doc_rg_aluno" class="field-input" accept="image/jpeg,image/png,application/pdf" />
+              </label>
+              <label class="form-field">
+                04. Certidão de Nascimento do aluno
+                <input type="file" name="doc_certidao_aluno" class="field-input" accept="image/jpeg,image/png,application/pdf" />
+              </label>
+              <label class="form-field">
+                05. Declaração Escolar
+                <input type="file" name="doc_declaracao" class="field-input" accept="image/jpeg,image/png,application/pdf" />
+              </label>
+              <label class="form-field form-grid--full">
+                06. Comprovante de Matrícula
+                <input type="file" name="doc_matricula" class="field-input" accept="image/jpeg,image/png,application/pdf" />
+              </label>
+            </div>
+          </div>
+
+          <div class="doc-zone doc-zone--parent">
+            <h3 class="doc-zone__title">Documentos dos Pais / Responsável Legal</h3>
+            <div class="form-grid">
+              <label class="form-field">
+                01. CPF do responsável legal
+                <input type="file" name="doc_cpf_resp" class="field-input" accept="image/jpeg,image/png,application/pdf" />
+              </label>
+              <label class="form-field">
+                02. RG do responsável legal
+                <input type="file" name="doc_rg_resp" class="field-input" accept="image/jpeg,image/png,application/pdf" />
+              </label>
+            </div>
+          </div>
+
           <div class="form-grid">
-            <label class="form-field">
-              Foto 3×4 do aluno (opcional nesta pré-validação)
-              <input type="file" name="foto" class="field-input" accept="image/jpeg,image/png,application/pdf" />
-            </label>
-            <label class="form-field">
-              RG/CPF ou Certidão de Nascimento do aluno
-              <input type="file" name="doc_aluno" class="field-input" accept="image/jpeg,image/png,application/pdf" />
-            </label>
-            <label class="form-field">
-              RG/CPF do responsável legal
-              <input type="file" name="doc_resp" class="field-input" accept="image/jpeg,image/png,application/pdf" />
-            </label>
-            <label class="form-field">
-              Declaração escolar atualizada
-              <input type="file" name="declaracao" class="field-input" accept="image/jpeg,image/png,application/pdf" />
-            </label>
             <label class="form-field form-grid--full">
               Nome do responsável para assinatura da declaração *
               <input type="text" name="assinatura" class="field-input" required />
@@ -1143,23 +1176,26 @@
             <button type="button" class="btn btn--outline-dark btn--sm" id="wizard-clear">Limpar rascunho</button>
           </div>
           <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
-            <button type="button" class="btn btn--outline-dark" id="wizard-print" hidden>Imprimir Ficha</button>
             <button type="button" class="btn btn--primary" id="wizard-next">Continuar →</button>
           </div>
         </div>
         <p class="wizard-status" id="wizard-status" role="status" aria-live="polite"></p>
-        <div class="wizard-success-box" id="wizard-success-box" hidden>
-          <strong id="wizard-protocol-title">Inscrição concluída e armazenada com sucesso!</strong>
-          <p id="wizard-protocol-desc" style="margin: 0; font-size: 0.875rem; color: var(--ink-primary);"></p>
-          <div class="wizard-success-actions">
-            <button type="button" class="btn btn--primary btn--sm" id="wizard-print-final">Imprimir / Salvar PDF da Ficha Oficial</button>
-            <button type="button" class="btn btn--gold btn--sm" id="wizard-whatsapp-final">Enviar Confirmação no WhatsApp →</button>
-            <button type="button" class="btn btn--outline-dark btn--sm" id="wizard-new-reg">Nova Inscrição</button>
-          </div>
-        </div>
       </form>
     </div>
   </dialog>
+
+  <!-- Toast de Confirmação pós-inscrição na página inicial -->
+  <aside class="reg-toast" id="reg-toast" role="status" aria-live="polite" hidden>
+    <div class="reg-toast__head">
+      <strong id="reg-toast-title">Inscrição registrada!</strong>
+      <button type="button" class="reg-toast__close" id="reg-toast-close" aria-label="Fechar aviso">✕</button>
+    </div>
+    <p id="reg-toast-desc"></p>
+    <div class="reg-toast__actions">
+      <button type="button" class="btn btn--primary btn--sm" id="reg-toast-print">Imprimir / Salvar PDF da Ficha</button>
+      <button type="button" class="btn btn--gold btn--sm" id="reg-toast-whatsapp">Confirmar no WhatsApp →</button>
+    </div>
+  </aside>
 
   <!-- Modal 3: Ambiente de Armazenamento & Gestão (Transparência + Cadastros) -->
   <dialog class="modal modal--wide" id="modal-admin" aria-labelledby="admin-title">
@@ -1272,7 +1308,7 @@
     </div>
   </dialog>
 
-  <script src="./js/storage.js?v=2.2" defer></script>
-  <script src="./js/app.js?v=2.2" defer></script>
+  <script src="./js/storage.js?v=2.4" defer></script>
+  <script src="./js/app.js?v=2.4" defer></script>
 </body>
 </html>
