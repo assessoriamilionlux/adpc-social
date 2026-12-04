@@ -24,7 +24,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="./css/styles.css?v=2.4" />
+  <link rel="stylesheet" href="./css/styles.css?v=2.5" />
 
   <!-- Structured Data (SEO) -->
   <script type="application/ld+json">
@@ -1111,10 +1111,13 @@
           <legend>7. Documentação e Autorização</legend>
 
           <div class="doc-zone doc-zone--student">
-            <h3 class="doc-zone__title">Documentos do Aluno (6 campos)</h3>
+            <h3 class="doc-zone__title">Documentos do Aluno (Entrega Obrigatória)</h3>
             <div class="form-grid">
               <label class="form-field form-grid--full">
-                01. Foto 3×4 do aluno (obrigatória para a ficha cadastral) *
+                <span class="doc-field-head">
+                  <span>01. Foto 3×4 do aluno *</span>
+                  <span class="doc-check-tag" data-doc-badge="foto">Obrigatório</span>
+                </span>
                 <input type="file" name="foto" id="reg-foto-input" class="field-input" accept="image/jpeg,image/png,image/webp" required />
                 <div class="photo-preview-wrap" id="foto-preview-wrap" hidden>
                   <img id="foto-preview-img" class="photo-preview-img" alt="Prévia da foto 3×4 do aluno" />
@@ -1122,38 +1125,59 @@
                 </div>
               </label>
               <label class="form-field">
-                02. CPF do aluno
-                <input type="file" name="doc_cpf_aluno" class="field-input" accept="image/jpeg,image/png,application/pdf" />
+                <span class="doc-field-head">
+                  <span>02. CPF do aluno *</span>
+                  <span class="doc-check-tag" data-doc-badge="doc_cpf_aluno">Obrigatório</span>
+                </span>
+                <input type="file" name="doc_cpf_aluno" class="field-input" accept="image/jpeg,image/png,application/pdf" required />
               </label>
               <label class="form-field">
-                03. RG do aluno
+                <span class="doc-field-head">
+                  <span>03. RG do aluno</span>
+                  <span class="doc-check-tag" data-doc-badge="doc_rg_aluno">Opcional se enviar Certidão</span>
+                </span>
                 <input type="file" name="doc_rg_aluno" class="field-input" accept="image/jpeg,image/png,application/pdf" />
               </label>
               <label class="form-field">
-                04. Certidão de Nascimento do aluno
-                <input type="file" name="doc_certidao_aluno" class="field-input" accept="image/jpeg,image/png,application/pdf" />
+                <span class="doc-field-head">
+                  <span>04. Certidão de Nascimento do aluno *</span>
+                  <span class="doc-check-tag" data-doc-badge="doc_certidao_aluno">Obrigatório</span>
+                </span>
+                <input type="file" name="doc_certidao_aluno" class="field-input" accept="image/jpeg,image/png,application/pdf" required />
               </label>
               <label class="form-field">
-                05. Declaração Escolar
-                <input type="file" name="doc_declaracao" class="field-input" accept="image/jpeg,image/png,application/pdf" />
+                <span class="doc-field-head">
+                  <span>05. Declaração Escolar *</span>
+                  <span class="doc-check-tag" data-doc-badge="doc_declaracao">Obrigatório</span>
+                </span>
+                <input type="file" name="doc_declaracao" class="field-input" accept="image/jpeg,image/png,application/pdf" required />
               </label>
               <label class="form-field form-grid--full">
-                06. Comprovante de Matrícula
-                <input type="file" name="doc_matricula" class="field-input" accept="image/jpeg,image/png,application/pdf" />
+                <span class="doc-field-head">
+                  <span>06. Comprovante de Matrícula *</span>
+                  <span class="doc-check-tag" data-doc-badge="doc_matricula">Obrigatório</span>
+                </span>
+                <input type="file" name="doc_matricula" class="field-input" accept="image/jpeg,image/png,application/pdf" required />
               </label>
             </div>
           </div>
 
           <div class="doc-zone doc-zone--parent">
-            <h3 class="doc-zone__title">Documentos dos Pais / Responsável Legal</h3>
+            <h3 class="doc-zone__title">Documentos dos Pais / Responsável Legal (Entrega Obrigatória)</h3>
             <div class="form-grid">
               <label class="form-field">
-                01. CPF do responsável legal
-                <input type="file" name="doc_cpf_resp" class="field-input" accept="image/jpeg,image/png,application/pdf" />
+                <span class="doc-field-head">
+                  <span>01. CPF do responsável legal *</span>
+                  <span class="doc-check-tag" data-doc-badge="doc_cpf_resp">Obrigatório</span>
+                </span>
+                <input type="file" name="doc_cpf_resp" class="field-input" accept="image/jpeg,image/png,application/pdf" required />
               </label>
               <label class="form-field">
-                02. RG do responsável legal
-                <input type="file" name="doc_rg_resp" class="field-input" accept="image/jpeg,image/png,application/pdf" />
+                <span class="doc-field-head">
+                  <span>02. RG do responsável legal *</span>
+                  <span class="doc-check-tag" data-doc-badge="doc_rg_resp">Obrigatório</span>
+                </span>
+                <input type="file" name="doc_rg_resp" class="field-input" accept="image/jpeg,image/png,application/pdf" required />
               </label>
             </div>
           </div>
@@ -1308,7 +1332,7 @@
     </div>
   </dialog>
 
-  <script src="./js/storage.js?v=2.4" defer></script>
-  <script src="./js/app.js?v=2.4" defer></script>
+  <script src="./js/storage.js?v=2.5" defer></script>
+  <script src="./js/app.js?v=2.5" defer></script>
 </body>
 </html>

@@ -391,10 +391,12 @@
       return;
     }
 
-    const photoHtml =
-      data.fotoDataUrl && /^data:image\/(jpeg|png|webp);base64,/i.test(data.fotoDataUrl)
-        ? `<div class="photo-box photo-box--filled"><img class="photo-img" src="${escapeHtml(data.fotoDataUrl)}" alt="Foto 3×4 do aluno" /></div>`
-        : `<div class="photo-box">FOTO<br />3 × 4</div>`;
+    const anexoLabels = new Set((data.anexos || []).map((a) => a.label));
+    const chk = (ok) => (ok ? '&#9745;' : '&#9744;');
+    const hasPhoto = Boolean(data.fotoDataUrl && /^data:image\/(jpeg|png|webp);base64,/i.test(data.fotoDataUrl));
+    const photoHtml = hasPhoto
+      ? `<div class="photo-box photo-box--filled"><img class="photo-img" src="${escapeHtml(data.fotoDataUrl)}" alt="Foto 3×4 do aluno" /></div>`
+      : `<div class="photo-box">FOTO<br />3 × 4</div>`;
 
     win.document.write(`<!DOCTYPE html>
 <html lang="pt-BR">
@@ -402,33 +404,36 @@
 <meta charset="utf-8" />
 <title>Ficha de Inscrição Oficial — Associação Desportiva Porto Colegiense</title>
 <style>
-  @page { size: A4; margin: 14mm; }
+  @page { size: A4 portrait; margin: 8mm 10mm; }
   * { box-sizing: border-box; }
-  body { font-family: Arial, Helvetica, sans-serif; color: #0b1c2e; margin: 0; padding: 18px; font-size: 12px; line-height: 1.45; }
-  .sheet-head { display: grid; grid-template-columns: 88px 1fr 82px; gap: 14px; align-items: center; border-bottom: 2.5px solid #041526; padding-bottom: 12px; margin-bottom: 14px; }
-  .sheet-crest { width: 84px; height: 84px; object-fit: contain; border-radius: 50%; border: 1.5px solid #d9e4ef; }
+  body { font-family: Arial, Helvetica, sans-serif; color: #0b1c2e; margin: 0; padding: 12px; font-size: 10.5px; line-height: 1.32; }
+  .sheet-wrap { max-width: 190mm; margin: 0 auto; page-break-inside: avoid; }
+  .sheet-head { display: grid; grid-template-columns: 72px 1fr 68px; gap: 10px; align-items: center; border-bottom: 2px solid #041526; padding-bottom: 8px; margin-bottom: 8px; }
+  .sheet-crest { width: 68px; height: 68px; object-fit: contain; border-radius: 50%; border: 1px solid #d9e4ef; }
   .sheet-org { text-align: center; }
-  .sheet-org h1 { font-size: 15px; margin: 0 0 3px; color: #041526; letter-spacing: 0.02em; }
-  .sheet-org p { margin: 1px 0; font-size: 11px; color: #334155; }
-  .sheet-title { display: inline-block; margin-top: 6px; padding: 3px 10px; background: #0066b3; color: #fff; font-weight: 700; font-size: 11px; border-radius: 3px; letter-spacing: 0.04em; }
-  .photo-box { width: 78px; height: 96px; border: 1.5px dashed #64748b; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 10px; color: #64748b; font-weight: 700; border-radius: 4px; overflow: hidden; }
+  .sheet-org h1 { font-size: 13.5px; margin: 0 0 2px; color: #041526; letter-spacing: 0.02em; }
+  .sheet-org p { margin: 1px 0; font-size: 9.8px; color: #334155; }
+  .sheet-title { display: inline-block; margin-top: 4px; padding: 2px 8px; background: #0066b3; color: #fff; font-weight: 700; font-size: 9.8px; border-radius: 3px; letter-spacing: 0.04em; }
+  .photo-box { width: 66px; height: 84px; border: 1.5px dashed #64748b; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 9px; color: #64748b; font-weight: 700; border-radius: 4px; overflow: hidden; }
   .photo-box--filled { border: 1.5px solid #041526; }
   .photo-img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .protocol { text-align: right; font-size: 11px; font-weight: 700; color: #0066b3; margin-bottom: 8px; }
-  h2 { font-size: 11.5px; background: #041526; color: #fff; padding: 5px 10px; margin: 12px 0 7px; text-transform: uppercase; letter-spacing: 0.06em; border-left: 4px solid #ffb800; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 18px; }
+  .protocol { text-align: right; font-size: 10px; font-weight: 700; color: #0066b3; margin-bottom: 4px; }
+  h2 { font-size: 10px; background: #041526; color: #fff; padding: 3.5px 8px; margin: 7px 0 4px; text-transform: uppercase; letter-spacing: 0.06em; border-left: 3.5px solid #ffb800; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 14px; }
   .full { grid-column: 1 / -1; }
-  .field { border-bottom: 1px solid #e2e8f0; padding: 3px 0; }
+  .field { border-bottom: 1px solid #e2e8f0; padding: 2px 0; }
   .field strong { color: #041526; }
-  .docs-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px; padding: 8px 10px; font-size: 11px; margin-top: 8px; }
-  .sign { margin-top: 26px; text-align: center; }
-  .sign-line { border-top: 1px solid #0b1c2e; width: 340px; margin: 30px auto 5px; }
-  .print-bar { text-align: right; margin-bottom: 12px; }
-  .print-btn { background: #0066b3; color: #fff; border: 0; padding: 8px 16px; border-radius: 6px; font-weight: 700; cursor: pointer; }
+  .docs-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px; padding: 6px 8px; font-size: 9.8px; margin-top: 7px; }
+  .docs-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px 12px; margin-top: 3px; }
+  .sign { margin-top: 12px; text-align: center; page-break-inside: avoid; }
+  .sign-line { border-top: 1px solid #0b1c2e; width: 300px; margin: 22px auto 4px; }
+  .print-bar { text-align: right; margin-bottom: 8px; }
+  .print-btn { background: #0066b3; color: #fff; border: 0; padding: 7px 14px; border-radius: 6px; font-weight: 700; cursor: pointer; }
   @media print { .print-bar { display: none; } body { padding: 0; } }
 </style>
 </head>
 <body>
+<div class="sheet-wrap">
   <div class="print-bar">
     <button class="print-btn" onclick="window.print()">Imprimir / Salvar em PDF</button>
   </div>
@@ -495,11 +500,17 @@
   </div>
 
   <div class="docs-box">
-    <strong>Documentos obrigatórios para entrega presencial na secretaria ADPC:</strong><br />
-    [ &nbsp; ] 1 Foto 3×4 do aluno &nbsp;&nbsp;
-    [ &nbsp; ] Cópia RG/CPF ou Certidão de Nascimento (aluno) &nbsp;&nbsp;
-    [ &nbsp; ] Cópia RG/CPF do responsável legal &nbsp;&nbsp;
-    [ &nbsp; ] Declaração escolar atualizada
+    <strong>Documentos obrigatórios anexados digitalmente / entrega na secretaria:</strong>
+    <div class="docs-grid">
+      <div>${chk(hasPhoto)} Foto 3×4 do aluno</div>
+      <div>${chk(anexoLabels.has('CPF do Aluno'))} CPF do aluno</div>
+      <div>${chk(anexoLabels.has('RG do Aluno'))} RG do aluno</div>
+      <div>${chk(anexoLabels.has('Certidão de Nascimento'))} Certidão de Nascimento do aluno</div>
+      <div>${chk(anexoLabels.has('Declaração Escolar'))} Declaração Escolar</div>
+      <div>${chk(anexoLabels.has('Comprovante de Matrícula'))} Comprovante de Matrícula</div>
+      <div>${chk(anexoLabels.has('CPF do Responsável'))} CPF do responsável legal</div>
+      <div>${chk(anexoLabels.has('RG do Responsável'))} RG do responsável legal</div>
+    </div>
   </div>
 
   <div class="sign">
@@ -507,6 +518,7 @@
     <div class="sign-line"></div>
     <div><strong>${val('assinatura')}</strong> — Assinatura do Responsável Legal</div>
   </div>
+</div>
 
   <script>
     window.addEventListener('load', () => {
@@ -755,12 +767,35 @@
     renderWizard();
   });
 
-  const validateCurrentStep = () => {
-    const activeFieldset = wizardSteps[currentStep];
-    if (!activeFieldset) return true;
+  // Dynamic check badges on Step 7 file inputs
+  const updateDocBadge = (input) => {
+    const badge = regForm?.querySelector(`[data-doc-badge="${CSS.escape(input.name)}"]`);
+    if (!badge) return;
+    const hasFile = Boolean(input.files && input.files[0]);
+    badge.classList.toggle('is-ok', hasFile);
+    if (hasFile) {
+      badge.textContent = '✓ Anexado';
+    } else {
+      badge.textContent = input.required ? 'Obrigatório' : 'Opcional se enviar Certidão';
+    }
+  };
 
-    const fields = Array.from(activeFieldset.querySelectorAll('input, select, textarea'));
+  regForm?.querySelectorAll('input[type="file"]').forEach((input) => {
+    input.addEventListener('change', () => {
+      input.classList.remove('field-error-highlight');
+      updateDocBadge(input);
+    });
+  });
+
+  const validateStepAtIndex = (stepIndex) => {
+    const fieldset = wizardSteps[stepIndex];
+    if (!fieldset) return true;
+    const wasDisabled = fieldset.disabled;
+    fieldset.disabled = false;
+
+    const fields = Array.from(fieldset.querySelectorAll('input, select, textarea'));
     for (const field of fields) {
+      field.classList.remove('field-error-highlight');
       if (field.getAttribute('data-mask') === 'cpf') {
         if (!isValidCPF(field.value)) {
           field.setCustomValidity('CPF inválido. Informe um CPF brasileiro válido.');
@@ -769,17 +804,48 @@
         }
       }
       if (!field.checkValidity()) {
+        if (stepIndex !== currentStep) {
+          currentStep = stepIndex;
+          renderWizard();
+        }
+        field.classList.add('field-error-highlight');
+        field.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        field.focus();
         field.reportValidity();
+        if (wizardStatus) {
+          wizardStatus.textContent = `Preencha o campo obrigatório destacado na Etapa ${stepIndex + 1} para prosseguir.`;
+          wizardStatus.classList.add('wizard-status--error');
+        }
         return false;
       }
       if (field.type === 'file' && field.files && field.files[0]) {
         if (field.files[0].size > 10 * 1024 * 1024) {
+          if (stepIndex !== currentStep) {
+            currentStep = stepIndex;
+            renderWizard();
+          }
+          field.classList.add('field-error-highlight');
+          field.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          field.focus();
           if (wizardStatus) {
             wizardStatus.textContent = 'Cada arquivo deve ter no máximo 10 MB.';
             wizardStatus.classList.add('wizard-status--error');
           }
           return false;
         }
+      }
+    }
+
+    fieldset.disabled = wasDisabled;
+    return true;
+  };
+
+  const validateCurrentStep = () => validateStepAtIndex(currentStep);
+
+  const validateAllSteps = () => {
+    for (let idx = 0; idx < wizardSteps.length; idx += 1) {
+      if (!validateStepAtIndex(idx)) {
+        return false;
       }
     }
     return true;
@@ -805,6 +871,9 @@
       renderWizard();
       return;
     }
+
+    // Re-validate ALL 7 steps before finalizing; redirect user to any missing/invalid field
+    if (!validateAllSteps()) return;
 
     // Final Step: Lock button immediately to guarantee single unique protocol
     isSubmittingReg = true;

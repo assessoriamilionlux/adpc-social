@@ -1931,6 +1931,33 @@ dialog.modal::backdrop {
   color: #8f6300;
 }
 
+.doc-field-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.doc-check-tag {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 0.14rem 0.5rem;
+  border-radius: 999px;
+  background: #fee2e2;
+  color: #991b1b;
+  white-space: nowrap;
+}
+
+.doc-check-tag.is-ok {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.field-error-highlight {
+  border-color: #dc2626 !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.16) !important;
+}
+
 .photo-preview-wrap {
   display: flex;
   align-items: center;
@@ -2287,6 +2314,33 @@ dialog.modal::backdrop {
 
 .doc-zone--parent .doc-zone__title {
   color: #8f6300;
+}
+
+.doc-field-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.doc-check-tag {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 0.14rem 0.5rem;
+  border-radius: 999px;
+  background: #fee2e2;
+  color: #991b1b;
+  white-space: nowrap;
+}
+
+.doc-check-tag.is-ok {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.field-error-highlight {
+  border-color: #dc2626 !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.16) !important;
 }
 
 .photo-preview-wrap {
