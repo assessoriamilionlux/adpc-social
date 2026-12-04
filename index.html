@@ -24,7 +24,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="./css/styles.css?v=2.5" />
+  <link rel="stylesheet" href="./css/styles.css?v=2.6" />
 
   <!-- Structured Data (SEO) -->
   <script type="application/ld+json">
@@ -823,6 +823,17 @@
               Professor(a) (opcional)
               <input type="text" name="professor" class="field-input" placeholder="Se já souber" />
             </label>
+            <div class="form-field form-grid--full" id="reg-modalidades-box">
+              <span>Modalidade(s) que o atleta irá participar (marque uma ou mais) *</span>
+              <div class="check-grid">
+                <label class="form-check"><input type="checkbox" name="modalidades" value="Futebol de Campo" /> Futebol de Campo</label>
+                <label class="form-check"><input type="checkbox" name="modalidades" value="Futsal" /> Futsal</label>
+                <label class="form-check"><input type="checkbox" name="modalidades" value="Capoeira" /> Capoeira</label>
+                <label class="form-check"><input type="checkbox" name="modalidades" value="Danças Tradicionais" /> Danças Tradicionais</label>
+                <label class="form-check"><input type="checkbox" name="modalidades" value="Judô" /> Judô</label>
+                <label class="form-check"><input type="checkbox" name="modalidades" value="Futvôlei" /> Futvôlei</label>
+              </div>
+            </div>
           </div>
         </fieldset>
 
@@ -1308,7 +1319,10 @@
         <div data-admin-panel="regs" hidden>
           <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 1rem;">
             <h4 style="margin: 0;">Inscrições Armazenadas (<span id="admin-regs-count">0</span>)</h4>
-            <button type="button" class="btn btn--gold btn--sm" id="export-regs-csv">Exportar Lista em CSV (Excel)</button>
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+              <button type="button" class="btn btn--gold btn--sm" id="export-regs-csv">Exportar Lista em CSV (Excel)</button>
+              <button type="button" class="btn btn--outline-dark btn--sm" id="clear-all-regs-btn">Limpar Todos</button>
+            </div>
           </div>
           <div class="admin-list" id="admin-regs-list"></div>
         </div>
@@ -1332,7 +1346,7 @@
     </div>
   </dialog>
 
-  <script src="./js/storage.js?v=2.5" defer></script>
-  <script src="./js/app.js?v=2.5" defer></script>
+  <script src="./js/storage.js?v=2.6" defer></script>
+  <script src="./js/app.js?v=2.6" defer></script>
 </body>
 </html>

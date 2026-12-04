@@ -7,7 +7,7 @@ window.ADPCStorage = (() => {
   'use strict';
 
   const DB_NAME = 'adpc_portal_db';
-  const DB_VERSION = 2;
+  const DB_VERSION = 3;
   const STORE_DOCS = 'documents';
   const STORE_REGS = 'registrations';
 
@@ -188,7 +188,38 @@ window.ADPCStorage = (() => {
     await tx(STORE_DOCS, 'readwrite', (s) => s.delete(id));
   };
 
-  const getAllRegistrations = async () => {
+  const isValidCPFDigits = (cpf) => {
+    const d = String(cpf || '').replace(/\D/g, '');
+    if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
+    let sum = 0;
+    for (let i = 0; i < 9; i += 1) sum += parseInt(d[i], 10) * (10 - i);
+    let d1 = (sum * 10) % 11;
+    if (d1 === 10) d1 = 0;
+    if (d1 !== parseInt(d[9], 10)) return false;
+    sum = 0;
+    for (let i = 0; i < 10; i += 1) sum += parseInt(d[i], 10) * (11 - i);
+    let d2 = (sum * 10) % 11;
+    if (d2 === 10) d2 = 0;
+    return d2 === parseInt(d[10], 10);
+  };
+
+  let sanitizedOnce = false;
+  const sanitizeLegacyRegistrations = async () => {
+    if (sanitizedOnce) return;
+    sanitizedOnce = true;
+    const all = await getAllRegistrationsRaw();
+    const seenCpfs = new Set();
+    for (const r of all) {
+      const cleanCpf = String(r.cpf || '').replace(/\D/g, '');
+      if (!isValidCPFDigits(cleanCpf) || seenCpfs.has(cleanCpf)) {
+        await tx(STORE_REGS, 'readwrite', (s) => s.delete(r.id));
+      } else {
+        seenCpfs.add(cleanCpf);
+      }
+    }
+  };
+
+  const getAllRegistrationsRaw = async () => {
     const db = await openDB();
     return new Promise((resolve, reject) => {
       const req = db.transaction(STORE_REGS, 'readonly').objectStore(STORE_REGS).getAll();
@@ -201,15 +232,32 @@ window.ADPCStorage = (() => {
     });
   };
 
-  const findRegistrationByCPF = async (cpf) => {
-    const clean = String(cpf || '').replace(/\D/g, '');
-    if (!clean) return null;
+  const getAllRegistrations = async () => {
+    await sanitizeLegacyRegistrations();
+    return getAllRegistrationsRaw();
+  };
+
+  const findDuplicateRegistration = async (data) => {
+    const cleanCpf = String(data.cpf || '').replace(/\D/g, '');
+    const normName = String(data.atleta || '').trim().toLowerCase();
+    const dob = String(data.nascimento || '').trim();
     const all = await getAllRegistrations();
-    return all.find((r) => String(r.cpf || '').replace(/\D/g, '') === clean) || null;
+    return (
+      all.find((r) => {
+        const rCpf = String(r.cpf || '').replace(/\D/g, '');
+        if (cleanCpf && rCpf === cleanCpf) return true;
+        const rName = String(r.atleta || '').trim().toLowerCase();
+        const rDob = String(r.nascimento || '').trim();
+        return Boolean(normName && dob && rName === normName && rDob === dob);
+      }) || null
+    );
   };
 
   const saveRegistration = async (data) => {
-    const existing = await findRegistrationByCPF(data.cpf);
+    if (!isValidCPFDigits(data.cpf)) {
+      throw new Error('CPF do aluno inválido.');
+    }
+    const existing = await findDuplicateRegistration(data);
     if (existing) {
       return { duplicate: true, record: existing };
     }
@@ -232,6 +280,10 @@ window.ADPCStorage = (() => {
     };
     await tx(STORE_REGS, 'readwrite', (s) => s.put(record));
     return { duplicate: false, record };
+  };
+
+  const clearRegistrations = async () => {
+    await tx(STORE_REGS, 'readwrite', (s) => s.clear());
   };
 
   const deleteRegistration = async (id) => {
@@ -280,9 +332,10 @@ window.ADPCStorage = (() => {
     saveDoc,
     deleteDoc,
     getAllRegistrations,
-    findRegistrationByCPF,
+    findDuplicateRegistration,
     saveRegistration,
     deleteRegistration,
+    clearRegistrations,
     exportBackupJSON,
     importBackupJSON,
   };

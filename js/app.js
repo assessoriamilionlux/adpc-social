@@ -449,12 +449,13 @@
     ${photoHtml}
   </header>
 
-  <h2>1. Informações da Turma</h2>
+  <h2>1. Informações da Turma &amp; Modalidades</h2>
   <div class="grid">
     <div class="field"><strong>Unidade:</strong> ${val('unidade')}</div>
     <div class="field"><strong>Turma:</strong> ${val('turma')}</div>
     <div class="field"><strong>Horário:</strong> ${val('horario')}</div>
     <div class="field"><strong>Professor(a):</strong> ${val('professor')}</div>
+    <div class="field full"><strong>Modalidade(s) escolhida(s):</strong> ${val('modalidades', 'Não informada')}</div>
   </div>
 
   <h2>2. Dados do Aluno</h2>
@@ -641,9 +642,9 @@
     const obj = {};
     for (const [k, v] of fd.entries()) {
       if (v instanceof File) continue;
-      if (k === 'deficiencia') {
-        if (!obj.deficiencia) obj.deficiencia = [];
-        obj.deficiencia.push(v);
+      if (k === 'deficiencia' || k === 'modalidades') {
+        if (!obj[k]) obj[k] = [];
+        obj[k].push(v);
       } else {
         obj[k] = v;
       }
@@ -669,8 +670,8 @@
       const data = JSON.parse(raw);
       Object.entries(data).forEach(([k, v]) => {
         if (k === '_step') return;
-        if (k === 'deficiencia' && Array.isArray(v)) {
-          regForm.querySelectorAll('input[name="deficiencia"]').forEach((cb) => {
+        if ((k === 'deficiencia' || k === 'modalidades') && Array.isArray(v)) {
+          regForm.querySelectorAll(`input[name="${k}"]`).forEach((cb) => {
             cb.checked = v.includes(cb.value);
           });
           return;
@@ -833,6 +834,31 @@
           }
           return false;
         }
+      }
+    }
+
+    // Step 1: require at least one modality checked
+    if (stepIndex === 0) {
+      const modBox = document.getElementById('reg-modalidades-box');
+      const checkedMods = fieldset.querySelectorAll('input[name="modalidades"]:checked');
+      if (modBox) modBox.classList.remove('field-error-highlight');
+      if (checkedMods.length === 0) {
+        if (stepIndex !== currentStep) {
+          currentStep = stepIndex;
+          renderWizard();
+        }
+        const firstCb = fieldset.querySelector('input[name="modalidades"]');
+        if (modBox) {
+          modBox.classList.add('field-error-highlight');
+          modBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        firstCb?.focus();
+        if (wizardStatus) {
+          wizardStatus.textContent = 'Selecione pelo menos uma modalidade que o atleta irá participar na Etapa 1.';
+          wizardStatus.classList.add('wizard-status--error');
+        }
+        fieldset.disabled = wasDisabled;
+        return false;
       }
     }
 
@@ -1204,11 +1230,12 @@
                   )
                   .join('')}</div>`
               : '';
+            const modsText = Array.isArray(r.modalidades) && r.modalidades.length ? ` · Modalidades: ${r.modalidades.join(', ')}` : '';
             return `
             <div class="admin-row">
               <div>
                 <strong>${escapeHtml(r.atleta || 'Sem nome')}</strong> · <span style="color: var(--adpc-blue); font-weight: 700;">${escapeHtml(r.protocol || '')}</span><br />
-                <small>${escapeHtml(r.unidade || '')} · CPF: ${escapeHtml(r.cpf || '')} · Resp.: ${escapeHtml(r.responsavel || '')} (${escapeHtml(r.tel1 || '')})</small>
+                <small>${escapeHtml(r.unidade || '')}${escapeHtml(modsText)} · CPF: ${escapeHtml(r.cpf || '')} · Resp.: ${escapeHtml(r.responsavel || '')} (${escapeHtml(r.tel1 || '')})</small>
                 ${anexosHtml}
               </div>
               <div style="display: flex; gap: 0.4rem;">
@@ -1238,17 +1265,25 @@
     }
   };
 
+  document.getElementById('clear-all-regs-btn')?.addEventListener('click', async () => {
+    if (!confirm('Deseja apagar TODAS as inscrições armazenadas nesta base local?')) return;
+    await window.ADPCStorage.clearRegistrations();
+    await updateTransparencyKPIs();
+    await refreshAdminLists();
+  });
+
   exportRegsCsvBtn?.addEventListener('click', async () => {
     const regs = await window.ADPCStorage.getAllRegistrations();
     if (!regs.length) {
       alert('Ainda não há inscrições armazenadas para exportar.');
       return;
     }
-    const headers = ['Protocolo', 'Data', 'Unidade', 'Atleta', 'Nascimento', 'CPF', 'Escola', 'Ano', 'Camiseta', 'Calçado', 'Responsável', 'Telefone'];
+    const headers = ['Protocolo', 'Data', 'Unidade', 'Modalidades', 'Atleta', 'Nascimento', 'CPF', 'Escola', 'Ano', 'Camiseta', 'Calçado', 'Responsável', 'Telefone'];
     const rows = regs.map((r) => [
       r.protocol,
       r.createdAt?.slice(0, 10),
       r.unidade,
+      Array.isArray(r.modalidades) ? r.modalidades.join(', ') : '',
       r.atleta,
       formatDateBR(r.nascimento),
       r.cpf,
