@@ -394,7 +394,7 @@
     <div class="sheet-org">
       <h1>ASSOCIAÇÃO DESPORTIVA PORTO COLEGIENSE — ADPC</h1>
       <p>PORTO REAL DO COLÉGIO – ALAGOAS · CNPJ: 07.359.564/0001-64</p>
-      <p>Reconhecida como de Utilidade Pública Municipal (Lei nº 30/2005) e Estadual (Lei nº 1740/2006)</p>
+      <p>Reconhecida como de Utilidade Pública Municipal (Lei nº 030/2005) e Estadual (Lei nº 6.740/2006) · CNEAS/SUAS Concluído</p>
       <span class="sheet-title">FORMULÁRIO OFICIAL DE INSCRIÇÃO — BOM NA ESCOLA, BOM DE BOLA</span>
     </div>
     <div class="photo-box">FOTO<br />3 × 4</div>

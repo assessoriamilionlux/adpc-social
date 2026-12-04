@@ -7,7 +7,7 @@ window.ADPCStorage = (() => {
   'use strict';
 
   const DB_NAME = 'adpc_portal_db';
-  const DB_VERSION = 1;
+  const DB_VERSION = 2;
   const STORE_DOCS = 'documents';
   const STORE_REGS = 'registrations';
 
@@ -26,29 +26,42 @@ window.ADPCStorage = (() => {
       isSeed: true,
     },
     {
+      id: 'seed-cneas-suas',
+      title: 'Cadastro Nacional de Entidades de Assistência Social (CNEAS / SUAS)',
+      category: 'Documentos institucionais',
+      year: 2026,
+      source: 'Ministério do Desenvolvimento Social · SNAS / SUAS',
+      summary: 'Status do CNEAS: Concluído (atualizado em 02/07/2026). Programa de Assessoramento e Defesa e Garantia de Direitos. Visita técnica realizada em 08/04/2025 pela Secretaria Municipal de Assistência Social.',
+      status: 'Concluído',
+      fileUrl: './assets/docs/cneas-suas-adpc.pdf',
+      fileName: 'CNEAS-SUAS-ADPC.pdf',
+      createdAt: '2026-07-02T00:00:00.000Z',
+      isSeed: true,
+    },
+    {
       id: 'seed-lei-municipal',
-      title: 'Utilidade Pública Municipal — Lei nº 30/2005',
+      title: 'Utilidade Pública Municipal — Lei nº 030/2005 (de 03/08/2005)',
       category: 'Documentos institucionais',
       year: 2005,
       source: 'Município de Porto Real do Colégio – AL',
-      summary: 'Reconhecimento oficial de Utilidade Pública Municipal pela atuação esportiva, educacional e comunitária da ADPC.',
+      summary: 'Lei sancionada em 03/08/2005 pelo Prefeito Eraldo Cavante Silva. Reconhece a ADPC (fundada em 02/05/2004, registro nº 1.059 no Cartório do Único Ofício) como de Utilidade Pública Municipal.',
       status: 'Vigente',
-      fileUrl: '',
-      fileName: '',
-      createdAt: '2005-06-01T00:00:00.000Z',
+      fileUrl: './assets/docs/utilidade-publica-municipal-estadual-adpc.pdf',
+      fileName: 'Utilidade-Publica-Municipal-Estadual-ADPC.pdf',
+      createdAt: '2005-08-03T00:00:00.000Z',
       isSeed: true,
     },
     {
       id: 'seed-lei-estadual',
-      title: 'Utilidade Pública Estadual — Lei nº 1740/2006',
+      title: 'Utilidade Pública Estadual — Lei nº 6.740/2006 (DOE-AL 05/07/2006)',
       category: 'Documentos institucionais',
       year: 2006,
-      source: 'Governo do Estado de Alagoas',
-      summary: 'Reconhecimento estadual de Utilidade Pública da Associação Desportiva Porto Colegiense (ADPC).',
+      source: 'Governo do Estado de Alagoas · Diário Oficial',
+      summary: 'Lei Estadual nº 6.740, de 04/07/2006, publicada no Diário Oficial do Estado de Alagoas em 05/07/2006 (Ano XCIV, nº 124), assinada pelo Governador Luís Abílio de Sousa Neto.',
       status: 'Vigente',
-      fileUrl: '',
-      fileName: '',
-      createdAt: '2006-06-01T00:00:00.000Z',
+      fileUrl: './assets/docs/utilidade-publica-municipal-estadual-adpc.pdf',
+      fileName: 'Utilidade-Publica-Municipal-Estadual-ADPC.pdf',
+      createdAt: '2006-07-05T00:00:00.000Z',
       isSeed: true,
     },
     {
@@ -100,8 +113,10 @@ window.ADPCStorage = (() => {
 
   const ensureSeed = async () => {
     const existing = await getAllDocsRaw();
-    if (existing.length === 0) {
-      for (const doc of SEED_DOCS) {
+    const byId = new Map(existing.map((d) => [d.id, d]));
+    for (const doc of SEED_DOCS) {
+      const cur = byId.get(doc.id);
+      if (!cur || (cur.isSeed && cur.fileUrl !== doc.fileUrl) || (cur.isSeed && cur.title !== doc.title)) {
         await tx(STORE_DOCS, 'readwrite', (s) => s.put(doc));
       }
     }
