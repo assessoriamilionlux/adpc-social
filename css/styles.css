@@ -101,6 +101,10 @@ button {
   outline-offset: 3px;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -2024,6 +2028,42 @@ dialog.modal.is-maximized .modal__body {
   margin-bottom: 1.15rem;
 }
 
+.doc-zone .form-grid {
+  grid-template-columns: 1fr;
+}
+
+.role-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  background: var(--adpc-blue-soft);
+  color: var(--adpc-blue);
+}
+
+.role-badge--master {
+  background: #041526;
+  color: #ffb800;
+}
+
+.role-badge--presidente {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.log-item {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  font-size: 0.78rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
 .doc-zone--student {
   background: #eef6fe;
   border: 1.5px solid #bfdcf7;
@@ -2407,6 +2447,42 @@ dialog.modal.is-maximized .modal__body {
   border-radius: var(--radius-md);
   padding: 1.15rem 1.25rem;
   margin-bottom: 1.15rem;
+}
+
+.doc-zone .form-grid {
+  grid-template-columns: 1fr;
+}
+
+.role-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  background: var(--adpc-blue-soft);
+  color: var(--adpc-blue);
+}
+
+.role-badge--master {
+  background: #041526;
+  color: #ffb800;
+}
+
+.role-badge--presidente {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.log-item {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  font-size: 0.78rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .doc-zone--student {

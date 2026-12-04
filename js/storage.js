@@ -7,9 +7,12 @@ window.ADPCStorage = (() => {
   'use strict';
 
   const DB_NAME = 'adpc_portal_db';
-  const DB_VERSION = 3;
+  const DB_VERSION = 4;
   const STORE_DOCS = 'documents';
   const STORE_REGS = 'registrations';
+  const STORE_USERS = 'users';
+  const STORE_LOGS = 'access_logs';
+  const MAX_USERS = 10;
 
   const SEED_DOCS = [
     {
@@ -92,6 +95,12 @@ window.ADPCStorage = (() => {
         }
         if (!db.objectStoreNames.contains(STORE_REGS)) {
           db.createObjectStore(STORE_REGS, { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains(STORE_USERS)) {
+          db.createObjectStore(STORE_USERS, { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains(STORE_LOGS)) {
+          db.createObjectStore(STORE_LOGS, { keyPath: 'id' });
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -286,6 +295,80 @@ window.ADPCStorage = (() => {
     await tx(STORE_REGS, 'readwrite', (s) => s.clear());
   };
 
+  /* Users (RBAC — Max 10) & Access Logs (Master Audit) */
+  const getAllUsers = async () => {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const req = db.transaction(STORE_USERS, 'readonly').objectStore(STORE_USERS).getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error);
+    });
+  };
+
+  const saveUser = async (user) => {
+    const cleanCpf = String(user.cpf || '').replace(/\D/g, '');
+    if (!isValidCPFDigits(cleanCpf)) {
+      throw new Error('CPF inválido.');
+    }
+    const all = await getAllUsers();
+    const existing = all.find((u) => u.id === user.id);
+    if (!existing && all.length >= MAX_USERS) {
+      throw new Error('Limite máximo de 10 usuários autorizados atingido.');
+    }
+    if (all.some((u) => u.cpf === cleanCpf && u.id !== user.id)) {
+      throw new Error('Já existe um gestor cadastrado com este CPF.');
+    }
+    if (user.role === 'master' && all.some((u) => u.role === 'master' && u.id !== user.id)) {
+      throw new Error('Só é permitido 1 usuário Master Developer.');
+    }
+    if (user.role === 'presidente' && all.some((u) => u.role === 'presidente' && u.id !== user.id)) {
+      throw new Error('Só é permitido 1 usuário com perfil Presidente.');
+    }
+    const record = {
+      id: user.id || `USR-${Date.now()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`,
+      name: String(user.name || '').trim().slice(0, 100),
+      cpf: cleanCpf,
+      role: user.role,
+      passwordHash: user.passwordHash,
+      createdAt: existing?.createdAt || new Date().toISOString(),
+    };
+    await tx(STORE_USERS, 'readwrite', (s) => s.put(record));
+    return record;
+  };
+
+  const deleteUser = async (id) => {
+    await tx(STORE_USERS, 'readwrite', (s) => s.delete(id));
+  };
+
+  const addAccessLog = async (entry) => {
+    const record = {
+      id: `LOG-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+      timestamp: new Date().toISOString(),
+      userId: entry.userId || 'N/A',
+      userName: entry.userName || 'Desconhecido',
+      cpf: entry.cpf || '',
+      role: entry.role || '',
+      action: entry.action || 'LOGIN',
+      ip: entry.ip || 'indisponível',
+      userAgent: String(entry.userAgent || navigator.userAgent || '').slice(0, 180),
+    };
+    await tx(STORE_LOGS, 'readwrite', (s) => s.put(record));
+    return record;
+  };
+
+  const getAllAccessLogs = async () => {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const req = db.transaction(STORE_LOGS, 'readonly').objectStore(STORE_LOGS).getAll();
+      req.onsuccess = () => {
+        const list = req.result || [];
+        list.sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp)));
+        resolve(list);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  };
+
   const deleteRegistration = async (id) => {
     await tx(STORE_REGS, 'readwrite', (s) => s.delete(id));
   };
@@ -328,6 +411,8 @@ window.ADPCStorage = (() => {
 
   return {
     isSafeFileUrl,
+    isValidCPFDigits,
+    MAX_USERS,
     getAllDocs,
     saveDoc,
     deleteDoc,
@@ -336,6 +421,11 @@ window.ADPCStorage = (() => {
     saveRegistration,
     deleteRegistration,
     clearRegistrations,
+    getAllUsers,
+    saveUser,
+    deleteUser,
+    addAccessLog,
+    getAllAccessLogs,
     exportBackupJSON,
     importBackupJSON,
   };

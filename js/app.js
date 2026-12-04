@@ -7,15 +7,39 @@
   'use strict';
 
   const WHATSAPP_NUMBER = '5579996402779';
-  const ADMIN_PIN_SHA256 = 'ce5cce55115549e8bdb7d20596d20265e06ea88fa5b11488daa1fee86e316b4a';
-  const DRAFT_KEY = 'adpc_reg_draft_v2';
+  const DEFAULT_PIX_CNPJ = '07.359.564/0001-64';
+  const PASSWORD_SALT = 'ADPC-2004-RBAC-v1::';
 
-  const sha256Hex = async (text) => {
-    const data = new TextEncoder().encode(text);
+  const ROLE_LABELS = {
+    master: 'Master Developer',
+    presidente: 'Presidente',
+    secretario: 'Secretário(a)',
+    tesoureiro: 'Tesoureiro(a)',
+    fiscal: 'Fiscal',
+  };
+
+  const hashPassword = async (cpfDigits, password) => {
+    const data = new TextEncoder().encode(`${PASSWORD_SALT}${cpfDigits}:${password}`);
     const hashBuffer = await crypto.subtle.digest('SHA-256', data);
     return Array.from(new Uint8Array(hashBuffer))
       .map((b) => b.toString(16).padStart(2, '0'))
       .join('');
+  };
+
+  const fetchClientIp = async () => {
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 2500);
+      const res = await fetch('https://api.ipify.org?format=json', { signal: ctrl.signal });
+      clearTimeout(timer);
+      if (res.ok) {
+        const j = await res.json();
+        return j.ip || 'indisponível';
+      }
+    } catch {
+      // Offline or blocked
+    }
+    return 'local / indisponível';
   };
 
   const sanitizeCsvCell = (value) => {
@@ -663,46 +687,6 @@
     return obj;
   };
 
-  const saveDraft = () => {
-    try {
-      const data = collectFormData();
-      data._step = currentStep;
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(data));
-    } catch {
-      // Ignore storage quota errors
-    }
-  };
-
-  const restoreDraft = () => {
-    if (!regForm) return;
-    try {
-      const raw = localStorage.getItem(DRAFT_KEY);
-      if (!raw) return;
-      const data = JSON.parse(raw);
-      Object.entries(data).forEach(([k, v]) => {
-        if (k === '_step') return;
-        if ((k === 'deficiencia' || k === 'modalidades') && Array.isArray(v)) {
-          regForm.querySelectorAll(`input[name="${k}"]`).forEach((cb) => {
-            cb.checked = v.includes(cb.value);
-          });
-          return;
-        }
-        const el = regForm.querySelector(`[name="${CSS.escape(k)}"]`);
-        if (!el || el.type === 'file') return;
-        if (el.type === 'checkbox') {
-          el.checked = Boolean(v);
-        } else {
-          el.value = v;
-        }
-      });
-      if (typeof data._step === 'number' && data._step >= 0 && data._step < wizardSteps.length) {
-        currentStep = data._step;
-      }
-    } catch {
-      // Ignore corrupt draft
-    }
-  };
-
   const renderWizard = () => {
     if (!wizardSteps.length) return;
     wizardSteps.forEach((step, idx) => {
@@ -738,23 +722,25 @@
     wizardNext?.click();
   });
 
-  // Auto-save draft on any input/change
-  regForm?.addEventListener('input', saveDraft);
-  regForm?.addEventListener('change', saveDraft);
-
-  // Close button on registration modal (explicit only)
+  // Open registration modal ALWAYS clean so every user enters their own data
   regCloseBtn?.addEventListener('click', () => {
-    saveDraft();
+    modalRegistration?.classList.remove('is-maximized');
     modalRegistration?.close();
   });
 
   document.querySelectorAll('[data-open-registration]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      restoreDraft();
+      regForm?.reset();
+      currentPhotoDataUrl = '';
+      if (fotoPreviewWrap) fotoPreviewWrap.hidden = true;
+      if (fotoPreviewImg) fotoPreviewImg.removeAttribute('src');
+      regForm?.querySelectorAll('input[type="file"]').forEach(updateDocBadge);
+      regForm?.querySelectorAll('.field-error-highlight').forEach((el) => el.classList.remove('field-error-highlight'));
       const unit = btn.getAttribute('data-open-registration');
       if (unit && regUnidade) {
         regUnidade.value = unit;
       }
+      currentStep = 0;
       isSubmittingReg = false;
       renderWizard();
       modalRegistration?.showModal();
@@ -764,7 +750,6 @@
   wizardPrev?.addEventListener('click', () => {
     if (currentStep > 0) {
       currentStep -= 1;
-      saveDraft();
       renderWizard();
     }
   });
@@ -772,9 +757,10 @@
   wizardClear?.addEventListener('click', () => {
     if (!confirm('Deseja limpar todos os campos preenchidos do formulário?')) return;
     regForm?.reset();
-    localStorage.removeItem(DRAFT_KEY);
     currentPhotoDataUrl = '';
     if (fotoPreviewWrap) fotoPreviewWrap.hidden = true;
+    if (fotoPreviewImg) fotoPreviewImg.removeAttribute('src');
+    regForm?.querySelectorAll('input[type="file"]').forEach(updateDocBadge);
     currentStep = 0;
     renderWizard();
   });
@@ -904,7 +890,6 @@
 
     if (currentStep < wizardSteps.length - 1) {
       currentStep += 1;
-      saveDraft();
       renderWizard();
       return;
     }
@@ -970,7 +955,6 @@
 
       const saved = result.record;
       lastSavedRegistration = saved;
-      localStorage.removeItem(DRAFT_KEY);
       regForm?.reset();
       currentPhotoDataUrl = '';
       if (fotoPreviewWrap) fotoPreviewWrap.hidden = true;
@@ -1050,13 +1034,23 @@
   });
 
   /* ------------------------------------------------------------------------
-     9. Admin Workspace (Publish Docs, View/Export Registrations, Backup JSON)
+     9. Admin Workspace (RBAC: CPF + Password, Max 10 Users, Master Audit Logs)
      ------------------------------------------------------------------------ */
+  const adminSetup = document.getElementById('admin-setup');
+  const adminSetupForm = document.getElementById('admin-setup-form');
+  const adminSetupError = document.getElementById('admin-setup-error');
   const adminGate = document.getElementById('admin-gate');
   const adminWorkspace = document.getElementById('admin-workspace');
   const adminLoginForm = document.getElementById('admin-login-form');
-  const adminPinInput = document.getElementById('admin-pin-input');
+  const adminCpfInput = document.getElementById('admin-cpf-input');
+  const adminPassInput = document.getElementById('admin-pass-input');
   const adminLoginError = document.getElementById('admin-login-error');
+  const adminSessionUser = document.getElementById('admin-session-user');
+  const adminSessionRole = document.getElementById('admin-session-role');
+  const adminLogoutBtn = document.getElementById('admin-logout-btn');
+  const tabBtnUsers = document.getElementById('tab-btn-users');
+  const tabBtnLogs = document.getElementById('tab-btn-logs');
+  const tabBtnBackup = document.getElementById('tab-btn-backup');
   const adminTabs = document.querySelectorAll('[data-admin-tab]');
   const adminPanels = document.querySelectorAll('[data-admin-panel]');
   const adminDocForm = document.getElementById('admin-doc-form');
@@ -1066,24 +1060,76 @@
   const adminRegsList = document.getElementById('admin-regs-list');
   const adminRegsCount = document.getElementById('admin-regs-count');
   const exportRegsCsvBtn = document.getElementById('export-regs-csv');
+  const clearAllRegsBtn = document.getElementById('clear-all-regs-btn');
+  const adminUserForm = document.getElementById('admin-user-form');
+  const adminUserStatus = document.getElementById('admin-user-status');
+  const adminUsersList = document.getElementById('admin-users-list');
+  const adminUsersCount = document.getElementById('admin-users-count');
+  const adminLogsList = document.getElementById('admin-logs-list');
   const exportBackupBtn = document.getElementById('export-backup-btn');
   const importBackupInput = document.getElementById('import-backup-input');
   const backupStatus = document.getElementById('backup-status');
 
-  let adminUnlocked = false;
+  let currentAdminUser = null;
   let adminFailedAttempts = 0;
   let adminLockUntil = 0;
 
-  const openAdminModal = () => {
+  const canManageUsers = (u) => u && (u.role === 'master' || u.role === 'presidente');
+  const canViewLogs = (u) => u && u.role === 'master';
+  const canEditDocs = (u) => u && ['master', 'presidente', 'secretario', 'tesoureiro'].includes(u.role);
+  const canDeleteRecords = (u) => u && (u.role === 'master' || u.role === 'presidente');
+  const canEditPix = (u) => u && ['master', 'presidente', 'tesoureiro'].includes(u.role);
+
+  const applyRolePermissions = () => {
+    const u = currentAdminUser;
+    if (!u) return;
+    if (adminSessionUser) adminSessionUser.textContent = u.name;
+    if (adminSessionRole) {
+      adminSessionRole.textContent = ROLE_LABELS[u.role] || u.role;
+      adminSessionRole.className = `role-badge role-badge--${u.role}`;
+    }
+    if (tabBtnUsers) tabBtnUsers.hidden = !canManageUsers(u);
+    if (tabBtnLogs) tabBtnLogs.hidden = !canViewLogs(u);
+    if (tabBtnBackup) tabBtnBackup.hidden = !(u.role === 'master' || u.role === 'presidente');
+    if (adminDocForm) adminDocForm.hidden = !canEditDocs(u);
+    if (clearAllRegsBtn) clearAllRegsBtn.hidden = !canDeleteRecords(u);
+    const pixTabBtn = document.querySelector('[data-admin-tab="pix"]');
+    if (pixTabBtn) pixTabBtn.hidden = !canEditPix(u);
+
+    // Restrict Presidente from creating another Presidente or Master
+    const roleSelect = document.getElementById('new-user-role');
+    if (roleSelect) {
+      Array.from(roleSelect.options).forEach((opt) => {
+        if (opt.value === 'presidente') {
+          opt.hidden = u.role !== 'master';
+        }
+      });
+      if (u.role !== 'master' && roleSelect.value === 'presidente') {
+        roleSelect.value = 'secretario';
+      }
+    }
+  };
+
+  const openAdminModal = async () => {
     if (adminLoginError) adminLoginError.textContent = '';
-    if (adminUnlocked) {
+    if (adminSetupError) adminSetupError.textContent = '';
+    const users = await window.ADPCStorage.getAllUsers();
+
+    if (currentAdminUser) {
+      if (adminSetup) adminSetup.hidden = true;
       if (adminGate) adminGate.hidden = true;
       if (adminWorkspace) adminWorkspace.hidden = false;
-      refreshAdminLists();
+      applyRolePermissions();
+      await refreshAdminLists();
+    } else if (users.length === 0) {
+      if (adminSetup) adminSetup.hidden = false;
+      if (adminGate) adminGate.hidden = true;
+      if (adminWorkspace) adminWorkspace.hidden = true;
     } else {
+      if (adminSetup) adminSetup.hidden = true;
       if (adminGate) adminGate.hidden = false;
       if (adminWorkspace) adminWorkspace.hidden = true;
-      if (adminPinInput) adminPinInput.value = '';
+      if (adminPassInput) adminPassInput.value = '';
     }
     modalAdmin?.showModal();
   };
@@ -1093,6 +1139,52 @@
     btn.addEventListener('click', openAdminModal);
   });
 
+  // First-time Master Developer setup (zero exposed default password)
+  adminSetupForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = document.getElementById('setup-master-name')?.value.trim();
+    const cpfRaw = document.getElementById('setup-master-cpf')?.value.trim();
+    const pass = document.getElementById('setup-master-pass')?.value || '';
+    const cpfDigits = cpfRaw.replace(/\D/g, '');
+
+    if (!isValidCPF(cpfDigits)) {
+      if (adminSetupError) adminSetupError.textContent = 'Informe um CPF válido para o Master Developer.';
+      return;
+    }
+    if (pass.length < 8) {
+      if (adminSetupError) adminSetupError.textContent = 'A senha deve ter pelo menos 8 caracteres.';
+      return;
+    }
+
+    try {
+      const passwordHash = await hashPassword(cpfDigits, pass);
+      const created = await window.ADPCStorage.saveUser({
+        name,
+        cpf: cpfDigits,
+        role: 'master',
+        passwordHash,
+      });
+      const ip = await fetchClientIp();
+      await window.ADPCStorage.addAccessLog({
+        userId: created.id,
+        userName: created.name,
+        cpf: created.cpf,
+        role: created.role,
+        action: 'MASTER_SETUP_E_LOGIN',
+        ip,
+      });
+      currentAdminUser = created;
+      adminSetupForm.reset();
+      if (adminSetup) adminSetup.hidden = true;
+      if (adminWorkspace) adminWorkspace.hidden = false;
+      applyRolePermissions();
+      await refreshAdminLists();
+    } catch (err) {
+      if (adminSetupError) adminSetupError.textContent = err.message || 'Erro ao configurar conta Master.';
+    }
+  });
+
+  // Restricted Login (CPF + Personal Password)
   adminLoginForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const now = Date.now();
@@ -1102,28 +1194,116 @@
       return;
     }
 
-    const pin = (adminPinInput?.value || '').trim().toUpperCase();
-    const hash = window.crypto?.subtle ? await sha256Hex(pin) : '';
-    const isValid = hash === ADMIN_PIN_SHA256;
+    const cpfDigits = (adminCpfInput?.value || '').replace(/\D/g, '');
+    const pass = adminPassInput?.value || '';
 
-    if (!isValid) {
+    if (!isValidCPF(cpfDigits)) {
+      if (adminLoginError) adminLoginError.textContent = 'CPF inválido.';
+      return;
+    }
+
+    const users = await window.ADPCStorage.getAllUsers();
+    const found = users.find((u) => u.cpf === cpfDigits);
+    const hash = await hashPassword(cpfDigits, pass);
+
+    if (!found || found.passwordHash !== hash) {
       adminFailedAttempts += 1;
+      const ip = await fetchClientIp();
+      await window.ADPCStorage.addAccessLog({
+        userId: found?.id || 'DESCONHECIDO',
+        userName: found?.name || 'Tentativa inválida',
+        cpf: cpfDigits,
+        role: found?.role || 'N/A',
+        action: 'LOGIN_FALHOU',
+        ip,
+      });
       if (adminFailedAttempts >= 5) {
         adminLockUntil = Date.now() + 30000;
         adminFailedAttempts = 0;
         if (adminLoginError) adminLoginError.textContent = 'Limite de tentativas excedido. Aguarde 30 segundos.';
       } else if (adminLoginError) {
-        adminLoginError.textContent = `PIN incorreto. Tentativa ${adminFailedAttempts} de 5.`;
+        adminLoginError.textContent = `CPF ou senha incorretos. Tentativa ${adminFailedAttempts} de 5.`;
       }
       return;
     }
 
     adminFailedAttempts = 0;
-    adminUnlocked = true;
+    currentAdminUser = found;
+    const ip = await fetchClientIp();
+    await window.ADPCStorage.addAccessLog({
+      userId: found.id,
+      userName: found.name,
+      cpf: found.cpf,
+      role: found.role,
+      action: 'LOGIN_OK',
+      ip,
+    });
     if (adminLoginError) adminLoginError.textContent = '';
+    if (adminPassInput) adminPassInput.value = '';
     if (adminGate) adminGate.hidden = true;
     if (adminWorkspace) adminWorkspace.hidden = false;
-    refreshAdminLists();
+    applyRolePermissions();
+    await refreshAdminLists();
+  });
+
+  adminLogoutBtn?.addEventListener('click', async () => {
+    if (currentAdminUser) {
+      const ip = await fetchClientIp();
+      await window.ADPCStorage.addAccessLog({
+        userId: currentAdminUser.id,
+        userName: currentAdminUser.name,
+        cpf: currentAdminUser.cpf,
+        role: currentAdminUser.role,
+        action: 'LOGOUT',
+        ip,
+      });
+    }
+    currentAdminUser = null;
+    if (adminWorkspace) adminWorkspace.hidden = true;
+    if (adminGate) adminGate.hidden = false;
+  });
+
+  // Add Authorized User (Master / Presidente — Max 10 total)
+  adminUserForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!canManageUsers(currentAdminUser)) return;
+    const name = document.getElementById('new-user-name')?.value.trim();
+    const cpfDigits = (document.getElementById('new-user-cpf')?.value || '').replace(/\D/g, '');
+    const role = document.getElementById('new-user-role')?.value;
+    const pass = document.getElementById('new-user-pass')?.value || '';
+
+    if (currentAdminUser.role !== 'master' && (role === 'master' || role === 'presidente')) {
+      if (adminUserStatus) {
+        adminUserStatus.textContent = 'Apenas o Master Developer pode cadastrar este perfil.';
+        adminUserStatus.classList.add('wizard-status--error');
+      }
+      return;
+    }
+
+    try {
+      const passwordHash = await hashPassword(cpfDigits, pass);
+      const created = await window.ADPCStorage.saveUser({ name, cpf: cpfDigits, role, passwordHash });
+      const ip = await fetchClientIp();
+      await window.ADPCStorage.addAccessLog({
+        userId: currentAdminUser.id,
+        userName: currentAdminUser.name,
+        cpf: currentAdminUser.cpf,
+        role: currentAdminUser.role,
+        action: `CADASTROU_USUARIO:${created.role}(${created.id})`,
+        ip,
+      });
+      adminUserForm.reset();
+      if (adminUserStatus) {
+        adminUserStatus.classList.remove('wizard-status--error');
+        adminUserStatus.textContent = `Usuário ${created.name} (${ROLE_LABELS[created.role]}) cadastrado com sucesso!`;
+      }
+      await refreshAdminLists();
+    } catch (err) {
+      if (adminUserStatus) {
+        adminUserStatus.textContent = err.message || 'Não foi possível cadastrar o usuário.';
+        adminUserStatus.classList.add('wizard-status--error');
+      }
+    }
   });
 
   adminTabs.forEach((tab) => {
@@ -1195,10 +1375,14 @@
 
   const refreshAdminLists = async () => {
     if (!window.ADPCStorage) return;
-    const [docs, regs] = await Promise.all([
+    const [docs, regs, users, logs] = await Promise.all([
       window.ADPCStorage.getAllDocs(),
       window.ADPCStorage.getAllRegistrations(),
+      window.ADPCStorage.getAllUsers(),
+      canViewLogs(currentAdminUser) ? window.ADPCStorage.getAllAccessLogs() : Promise.resolve([]),
     ]);
+
+    const allowDel = canDeleteRecords(currentAdminUser);
 
     if (adminDocsCount) adminDocsCount.textContent = String(docs.length);
     if (adminDocsList) {
@@ -1210,7 +1394,7 @@
               <strong>${escapeHtml(d.title)}</strong><br />
               <small>${escapeHtml(d.category)} · ${escapeHtml(d.year)} · ${escapeHtml(d.fileName || 'Registro textual')}</small>
             </div>
-            <button type="button" class="btn btn--outline-dark btn--sm" data-del-doc="${escapeHtml(d.id)}">Excluir</button>
+            ${allowDel ? `<button type="button" class="btn btn--outline-dark btn--sm" data-del-doc="${escapeHtml(d.id)}">Excluir</button>` : ''}
           </div>`
         )
         .join('');
@@ -1223,6 +1407,52 @@
           await refreshAdminLists();
         });
       });
+    }
+
+    if (adminUsersCount) adminUsersCount.textContent = String(users.length);
+    if (adminUsersList && canManageUsers(currentAdminUser)) {
+      adminUsersList.innerHTML = users
+        .map((u) => {
+          const canRemove =
+            u.role !== 'master' &&
+            u.id !== currentAdminUser?.id &&
+            (currentAdminUser?.role === 'master' || u.role !== 'presidente');
+          const maskedCpf = u.cpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.***.***-$4');
+          return `
+          <div class="admin-row">
+            <div>
+              <strong>${escapeHtml(u.name)}</strong> <span class="role-badge role-badge--${escapeHtml(u.role)}">${escapeHtml(ROLE_LABELS[u.role] || u.role)}</span><br />
+              <small>ID: ${escapeHtml(u.id)} · CPF: ${escapeHtml(maskedCpf)}</small>
+            </div>
+            ${canRemove ? `<button type="button" class="btn btn--outline-dark btn--sm" data-del-user="${escapeHtml(u.id)}">Revogar</button>` : ''}
+          </div>`;
+        })
+        .join('');
+
+      adminUsersList.querySelectorAll('[data-del-user]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          if (!confirm('Deseja revogar o acesso deste usuário?')) return;
+          const targetId = btn.getAttribute('data-del-user');
+          await window.ADPCStorage.deleteUser(targetId);
+          await refreshAdminLists();
+        });
+      });
+    }
+
+    if (adminLogsList && canViewLogs(currentAdminUser)) {
+      adminLogsList.innerHTML = logs.length
+        ? logs
+            .slice(0, 60)
+            .map(
+              (l) => `
+              <div class="log-item">
+                <strong>[${escapeHtml(l.id)}]</strong> ${escapeHtml(l.timestamp.replace('T', ' ').slice(0, 19))} UTC · <strong>${escapeHtml(l.action)}</strong><br />
+                Usuário: ${escapeHtml(l.userName)} (${escapeHtml(l.userId)} · ${escapeHtml(ROLE_LABELS[l.role] || l.role)}) · IP: <strong>${escapeHtml(l.ip)}</strong><br />
+                Dispositivo: ${escapeHtml(l.userAgent)}
+              </div>`
+            )
+            .join('')
+        : `<div class="notice-box">Nenhum log registrado ainda.</div>`;
     }
 
     if (adminRegsCount) adminRegsCount.textContent = String(regs.length);
@@ -1349,65 +1579,61 @@
   });
 
   /* ------------------------------------------------------------------------
-     10. PIX & Bank Support Area (Public Copy + Admin Config)
+     10. PIX & Bank Support Area (Default CNPJ Key + Admin Config)
      ------------------------------------------------------------------------ */
   const PIX_CONFIG_KEY = 'adpc_pix_support_v1';
   const publicPixKey = document.getElementById('public-pix-key');
   const publicBankInfo = document.getElementById('public-bank-info');
-  const publicPixCode = document.getElementById('public-pix-code');
   const publicPixQr = document.getElementById('public-pix-qr');
   const copyPixKeyBtn = document.getElementById('copy-pix-key-btn');
-  const copyPixCodeBtn = document.getElementById('copy-pix-code-btn');
   const pixCopyStatus = document.getElementById('pix-copy-status');
   const adminPixForm = document.getElementById('admin-pix-form');
   const adminPixStatus = document.getElementById('admin-pix-status');
 
   const getPixConfig = () => {
     try {
-      return JSON.parse(localStorage.getItem(PIX_CONFIG_KEY) || '{}');
+      const parsed = JSON.parse(localStorage.getItem(PIX_CONFIG_KEY) || '{}');
+      return {
+        pixKey: parsed.pixKey || DEFAULT_PIX_CNPJ,
+        bankInfo: parsed.bankInfo || '',
+        qrDataUrl: parsed.qrDataUrl || '',
+      };
     } catch {
-      return {};
+      return { pixKey: DEFAULT_PIX_CNPJ, bankInfo: '', qrDataUrl: '' };
     }
   };
 
   const renderPixPublic = () => {
     const cfg = getPixConfig();
-    if (publicPixKey) publicPixKey.textContent = cfg.pixKey || 'A informar pela diretoria';
+    if (publicPixKey) publicPixKey.textContent = cfg.pixKey;
     if (publicBankInfo) publicBankInfo.textContent = cfg.bankInfo || 'Dados bancários a informar pela diretoria';
-    if (publicPixCode) publicPixCode.textContent = cfg.pixCode || 'A informar pela diretoria';
     if (publicPixQr) {
       if (cfg.qrDataUrl && /^data:image\/(png|jpeg|webp);base64,/i.test(cfg.qrDataUrl)) {
         publicPixQr.innerHTML = `<img src="${escapeHtml(cfg.qrDataUrl)}" alt="QR Code PIX oficial da ADPC" />`;
       } else {
-        publicPixQr.innerHTML = `<span>QR CODE PIX<br />ADPC</span><small style="font-weight: 500; color: #52677b; margin-top: 4px;">Aguardando inserção pela diretoria</small>`;
+        publicPixQr.innerHTML = `<span>QR CODE PIX<br />ADPC</span><small style="font-weight: 500; color: #52677b; margin-top: 4px;">Chave CNPJ: ${escapeHtml(cfg.pixKey)}</small>`;
       }
     }
     const kEl = document.getElementById('cfg-pix-key');
     const bEl = document.getElementById('cfg-bank-info');
-    const cEl = document.getElementById('cfg-pix-code');
-    if (kEl) kEl.value = cfg.pixKey || '';
+    if (kEl) kEl.value = cfg.pixKey;
     if (bEl) bEl.value = cfg.bankInfo || '';
-    if (cEl) cEl.value = cfg.pixCode || '';
   };
 
   const copyTextWithFeedback = async (value, label) => {
-    if (!value) {
-      if (pixCopyStatus) pixCopyStatus.textContent = `${label} ainda não configurado pela diretoria.`;
-      return;
-    }
     try {
       await navigator.clipboard.writeText(value);
-      if (pixCopyStatus) pixCopyStatus.textContent = `${label} copiado com sucesso!`;
+      if (pixCopyStatus) pixCopyStatus.textContent = `${label} (${value}) copiada com sucesso!`;
     } catch {
       if (pixCopyStatus) pixCopyStatus.textContent = `Copie manualmente: ${value}`;
     }
   };
 
   copyPixKeyBtn?.addEventListener('click', () => copyTextWithFeedback(getPixConfig().pixKey, 'Chave PIX'));
-  copyPixCodeBtn?.addEventListener('click', () => copyTextWithFeedback(getPixConfig().pixCode, 'Código PIX'));
 
   adminPixForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (!canEditPix(currentAdminUser)) return;
     const prev = getPixConfig();
     const qrFile = document.getElementById('cfg-pix-qr')?.files?.[0];
     let qrDataUrl = prev.qrDataUrl || '';
@@ -1422,16 +1648,15 @@
       qrDataUrl = await readFileAsDataUrl(qrFile);
     }
     const nextCfg = {
-      pixKey: (document.getElementById('cfg-pix-key')?.value || '').trim(),
+      pixKey: (document.getElementById('cfg-pix-key')?.value || '').trim() || DEFAULT_PIX_CNPJ,
       bankInfo: (document.getElementById('cfg-bank-info')?.value || '').trim(),
-      pixCode: (document.getElementById('cfg-pix-code')?.value || '').trim(),
       qrDataUrl,
     };
     localStorage.setItem(PIX_CONFIG_KEY, JSON.stringify(nextCfg));
     renderPixPublic();
     if (adminPixStatus) {
       adminPixStatus.classList.remove('wizard-status--error');
-      adminPixStatus.textContent = 'Dados de PIX e conta salvos e publicados na seção de apoio!';
+      adminPixStatus.textContent = 'Dados de PIX e conta salvos!';
     }
   });
 
