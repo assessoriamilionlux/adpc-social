@@ -57,6 +57,8 @@
 html {
   scroll-behavior: smooth;
   font-size: 16px;
+  overflow-x: clip;
+  max-width: 100%;
 }
 
 body {
@@ -67,7 +69,8 @@ body {
   color: var(--ink-primary);
   background: var(--surface-page);
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  overflow-x: clip;
+  max-width: 100%;
 }
 
 img,
@@ -139,6 +142,7 @@ button {
   padding: 5.5rem 0;
   scroll-margin-top: calc(var(--header-h) + 1rem);
   position: relative;
+  overflow-x: clip;
 }
 
 .section--subtle {
@@ -205,6 +209,7 @@ h3,
 h4 {
   margin: 0 0 1rem;
   color: var(--ink-primary);
+  overflow-wrap: break-word;
 }
 
 h1 {
@@ -806,12 +811,24 @@ h3 {
   background: linear-gradient(180deg, rgba(4, 21, 38, 0.85) 0%, rgba(4, 21, 38, 0.28) 45%, rgba(4, 21, 38, 0.92) 100%);
 }
 
+.split-grid > *,
+.journey-card > *,
+.agenda-grid > *,
+.units-grid > *,
+.modalities-grid > *,
+.impact-cards > *,
+.footer-grid > *,
+.metrics-bar__grid > * {
+  min-width: 0;
+}
+
 .tactical-arena__head,
 .tactical-arena__foot {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 1rem;
+  gap: 0.75rem;
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -1949,8 +1966,26 @@ dialog.modal::backdrop {
 }
 
 @media (max-width: 600px) {
+  .container {
+    padding-inline: 1.125rem;
+  }
+
   .section {
-    padding: 3.75rem 0;
+    padding: 3.5rem 0;
+  }
+
+  h1 {
+    font-size: clamp(2.4rem, 10vw, 3.2rem);
+  }
+
+  h2 {
+    font-size: clamp(1.75rem, 7.8vw, 2.35rem);
+  }
+
+  .btn {
+    white-space: normal;
+    text-align: center;
+    max-width: 100%;
   }
 
   .top-bar__right,
@@ -1958,9 +1993,14 @@ dialog.modal::backdrop {
     display: none;
   }
 
+  .site-header__inner {
+    min-height: 70px;
+    gap: 0.75rem;
+  }
+
   .brand__crest {
-    width: 44px;
-    height: 44px;
+    width: 42px;
+    height: 42px;
   }
 
   .brand__text small {
@@ -1972,12 +2012,13 @@ dialog.modal::backdrop {
   }
 
   .header-actions .btn--sm {
-    padding: 0.55rem 0.8rem;
+    padding: 0.55rem 0.75rem;
     font-size: 0.78rem;
+    white-space: nowrap;
   }
 
   .hero {
-    padding: 3rem 0 3.5rem;
+    padding: 2.75rem 0 3.25rem;
   }
 
   .hero__actions {
@@ -1987,8 +2028,47 @@ dialog.modal::backdrop {
 
   .hero__actions .btn {
     width: 100%;
-    white-space: normal;
-    text-align: center;
+  }
+
+  .hero__trust {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.65rem;
+  }
+
+  .crest-orbit {
+    width: min(260px, 76vw);
+  }
+
+  .crest-meta {
+    flex-direction: column;
+    gap: 0.65rem;
+    width: 100%;
+  }
+
+  .crest-meta__divider {
+    width: 48px;
+    height: 1px;
+  }
+
+  .journey-tab {
+    min-width: 0;
+    flex: 1 1 calc(50% - 0.4rem);
+    padding: 0.85rem;
+  }
+
+  .doc-item {
+    padding: 1rem;
+  }
+
+  .doc-item__info {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .tactical-arena {
+    min-height: 360px;
+    padding: 1.25rem;
   }
 
   .units-grid,
@@ -2002,12 +2082,10 @@ dialog.modal::backdrop {
     grid-template-columns: 1fr;
   }
 
-  .crest-float {
-    display: none;
-  }
-
-  .journey-card {
-    padding: 1.35rem;
+  .journey-card,
+  .agenda-card,
+  .transparency-box {
+    padding: 1.25rem;
   }
 }
 
