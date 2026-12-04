@@ -1,0 +1,16 @@
+{
+  "name": "ADPC — Associação Desportiva Porto Colegiense",
+  "short_name": "ADPC",
+  "description": "Esporte que educa. Educação que transforma. Projeto Bom na Escola, Bom de Bola em Porto Real do Colégio, AL.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#041526",
+  "theme_color": "#041526",
+  "icons": [
+    {
+      "src": "./assets/favicon.png",
+      "sizes": "64x64",
+      "type": "image/png"
+    }
+  ]
+}

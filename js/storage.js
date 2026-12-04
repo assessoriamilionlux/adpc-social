@@ -1,0 +1,252 @@
+/* ==========================================================================
+   ADPC — Ambiente de Armazenamento Local Persistente (IndexedDB)
+   Armazena Documentos da Transparência (com arquivos reais) e Inscrições
+   ========================================================================== */
+
+window.ADPCStorage = (() => {
+  'use strict';
+
+  const DB_NAME = 'adpc_portal_db';
+  const DB_VERSION = 1;
+  const STORE_DOCS = 'documents';
+  const STORE_REGS = 'registrations';
+
+  const SEED_DOCS = [
+    {
+      id: 'seed-cnpj',
+      title: 'Comprovante de Inscrição e Situação Cadastral (CNPJ)',
+      category: 'Documentos institucionais',
+      year: 2005,
+      source: 'Receita Federal do Brasil',
+      summary: 'CNPJ 07.359.564/0001-64 · Associação Desportiva Porto Colegiense · Situação Ativa · Abertura 28/03/2005 · Sede em Porto Real do Colégio – AL.',
+      status: 'Verificado',
+      fileUrl: './assets/docs/cnpj-adpc.pdf',
+      fileName: 'CNPJ-ADPC.pdf',
+      createdAt: '2005-03-28T00:00:00.000Z',
+      isSeed: true,
+    },
+    {
+      id: 'seed-lei-municipal',
+      title: 'Utilidade Pública Municipal — Lei nº 30/2005',
+      category: 'Documentos institucionais',
+      year: 2005,
+      source: 'Município de Porto Real do Colégio – AL',
+      summary: 'Reconhecimento oficial de Utilidade Pública Municipal pela atuação esportiva, educacional e comunitária da ADPC.',
+      status: 'Vigente',
+      fileUrl: '',
+      fileName: '',
+      createdAt: '2005-06-01T00:00:00.000Z',
+      isSeed: true,
+    },
+    {
+      id: 'seed-lei-estadual',
+      title: 'Utilidade Pública Estadual — Lei nº 1740/2006',
+      category: 'Documentos institucionais',
+      year: 2006,
+      source: 'Governo do Estado de Alagoas',
+      summary: 'Reconhecimento estadual de Utilidade Pública da Associação Desportiva Porto Colegiense (ADPC).',
+      status: 'Vigente',
+      fileUrl: '',
+      fileName: '',
+      createdAt: '2006-06-01T00:00:00.000Z',
+      isSeed: true,
+    },
+    {
+      id: 'seed-form-oficial',
+      title: 'Formulário Oficial de Inscrição — Bom na Escola, Bom de Bola',
+      category: 'Relatórios de atividades',
+      year: 2026,
+      source: 'Projeto Bom na Escola, Bom de Bola',
+      summary: 'Modelo oficial da ficha de matrícula de atletas (5 a 14 anos) contendo dados escolares, saúde, uniforme e documentação exigida.',
+      status: 'Publicado',
+      fileUrl: './assets/docs/formulario-bom-na-escola-bom-de-bola.pdf',
+      fileName: 'Formulario-Inscricao-ADPC.pdf',
+      createdAt: '2026-01-15T00:00:00.000Z',
+      isSeed: true,
+    },
+  ];
+
+  let dbPromise = null;
+
+  const openDB = () => {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = (e) => {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains(STORE_DOCS)) {
+          db.createObjectStore(STORE_DOCS, { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains(STORE_REGS)) {
+          db.createObjectStore(STORE_REGS, { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    return dbPromise;
+  };
+
+  const tx = async (storeName, mode, fn) => {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(storeName, mode);
+      const store = transaction.objectStore(storeName);
+      const result = fn(store);
+      transaction.oncomplete = () => resolve(result?.result ?? result);
+      transaction.onerror = () => reject(transaction.error);
+    });
+  };
+
+  const ensureSeed = async () => {
+    const existing = await getAllDocsRaw();
+    if (existing.length === 0) {
+      for (const doc of SEED_DOCS) {
+        await tx(STORE_DOCS, 'readwrite', (s) => s.put(doc));
+      }
+    }
+  };
+
+  const getAllDocsRaw = async () => {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const req = db.transaction(STORE_DOCS, 'readonly').objectStore(STORE_DOCS).getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error);
+    });
+  };
+
+  const getAllDocs = async () => {
+    await ensureSeed();
+    const list = await getAllDocsRaw();
+    return list.sort((a, b) => (b.year - a.year) || String(b.createdAt).localeCompare(String(a.createdAt)));
+  };
+
+  const ALLOWED_DATA_MIMES = [
+    'application/pdf',
+    'image/png',
+    'image/jpeg',
+    'text/csv',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  ];
+
+  const isSafeFileUrl = (url) => {
+    if (!url || typeof url !== 'string') return false;
+    const trimmed = url.trim();
+    if (/^\.\/assets\/docs\/[a-zA-Z0-9._-]+\.(pdf|png|jpg|jpeg|csv|xlsx)$/i.test(trimmed)) {
+      return true;
+    }
+    if (trimmed.startsWith('data:')) {
+      const m = trimmed.match(/^data:([a-z0-9.+\/-]+);base64,/i);
+      return Boolean(m && ALLOWED_DATA_MIMES.includes(m[1].toLowerCase()));
+    }
+    return false;
+  };
+
+  const saveDoc = async (doc) => {
+    const safeFileUrl = isSafeFileUrl(doc.fileUrl) ? doc.fileUrl.trim() : '';
+    const safeFileDataUrl = isSafeFileUrl(doc.fileDataUrl) ? doc.fileDataUrl.trim() : '';
+    const record = {
+      id: String(doc.id || `doc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`).slice(0, 80),
+      title: String(doc.title || '').trim().slice(0, 200),
+      category: String(doc.category || 'Documentos institucionais').slice(0, 80),
+      year: Math.min(2099, Math.max(2004, Number(doc.year) || new Date().getFullYear())),
+      source: String(doc.source || 'ADPC').trim().slice(0, 120),
+      summary: String(doc.summary || '').trim().slice(0, 1000),
+      status: String(doc.status || 'Publicado').slice(0, 40),
+      fileUrl: safeFileUrl,
+      fileDataUrl: safeFileDataUrl,
+      fileName: String(doc.fileName || '').replace(/[^\w.\-\s]/g, '').slice(0, 120),
+      fileType: String(doc.fileType || '').slice(0, 100),
+      createdAt: doc.createdAt || new Date().toISOString(),
+      isSeed: Boolean(doc.isSeed),
+    };
+    await tx(STORE_DOCS, 'readwrite', (s) => s.put(record));
+    return record;
+  };
+
+  const deleteDoc = async (id) => {
+    await tx(STORE_DOCS, 'readwrite', (s) => s.delete(id));
+  };
+
+  const getAllRegistrations = async () => {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const req = db.transaction(STORE_REGS, 'readonly').objectStore(STORE_REGS).getAll();
+      req.onsuccess = () => {
+        const list = req.result || [];
+        list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+        resolve(list);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  };
+
+  const saveRegistration = async (data) => {
+    const num = String(Math.floor(1000 + Math.random() * 9000));
+    const protocol = `ADPC-${new Date().getFullYear()}-${num}`;
+    const record = {
+      id: `reg-${Date.now()}`,
+      protocol,
+      createdAt: new Date().toISOString(),
+      ...data,
+    };
+    await tx(STORE_REGS, 'readwrite', (s) => s.put(record));
+    return record;
+  };
+
+  const deleteRegistration = async (id) => {
+    await tx(STORE_REGS, 'readwrite', (s) => s.delete(id));
+  };
+
+  const exportBackupJSON = async () => {
+    const [documents, registrations] = await Promise.all([getAllDocs(), getAllRegistrations()]);
+    return JSON.stringify(
+      {
+        exportedAt: new Date().toISOString(),
+        organization: 'Associação Desportiva Porto Colegiense (ADPC)',
+        cnpj: '07.359.564/0001-64',
+        documents,
+        registrations,
+      },
+      null,
+      2
+    );
+  };
+
+  const importBackupJSON = async (jsonText) => {
+    if (typeof jsonText !== 'string' || jsonText.length > 25 * 1024 * 1024) {
+      throw new Error('Backup excede o tamanho permitido.');
+    }
+    const parsed = JSON.parse(jsonText);
+    if (Array.isArray(parsed.documents)) {
+      for (const doc of parsed.documents.slice(0, 500)) {
+        if (doc && doc.id && doc.title) {
+          await saveDoc(doc);
+        }
+      }
+    }
+    if (Array.isArray(parsed.registrations)) {
+      for (const reg of parsed.registrations.slice(0, 2000)) {
+        if (reg && typeof reg.id === 'string') {
+          await tx(STORE_REGS, 'readwrite', (s) => s.put(reg));
+        }
+      }
+    }
+  };
+
+  return {
+    isSafeFileUrl,
+    getAllDocs,
+    saveDoc,
+    deleteDoc,
+    getAllRegistrations,
+    saveRegistration,
+    deleteRegistration,
+    exportBackupJSON,
+    importBackupJSON,
+  };
+})();

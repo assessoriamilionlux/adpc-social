@@ -1,0 +1,7 @@
+# Arquivos internos, referências e backups locais (não sobem para Git/produção)
+_material-interno/
+Referências/
+.vercel/
+.DS_Store
+Thumbs.db
+*.log
