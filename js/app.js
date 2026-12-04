@@ -1587,6 +1587,11 @@
   const publicPixQr = document.getElementById('public-pix-qr');
   const copyPixKeyBtn = document.getElementById('copy-pix-key-btn');
   const pixCopyStatus = document.getElementById('pix-copy-status');
+  const modalPixKey = document.getElementById('modal-pix-key');
+  const modalBankInfo = document.getElementById('modal-bank-info');
+  const modalPixQr = document.getElementById('modal-pix-qr');
+  const modalCopyPixBtn = document.getElementById('modal-copy-pix-btn');
+  const modalPixStatus = document.getElementById('modal-pix-status');
   const adminPixForm = document.getElementById('admin-pix-form');
   const adminPixStatus = document.getElementById('admin-pix-status');
 
@@ -1605,14 +1610,22 @@
 
   const renderPixPublic = () => {
     const cfg = getPixConfig();
+    const bankText = cfg.bankInfo || 'Dados bancários a informar pela diretoria';
     if (publicPixKey) publicPixKey.textContent = cfg.pixKey;
-    if (publicBankInfo) publicBankInfo.textContent = cfg.bankInfo || 'Dados bancários a informar pela diretoria';
+    if (publicBankInfo) publicBankInfo.textContent = bankText;
+    if (modalPixKey) modalPixKey.textContent = cfg.pixKey;
+    if (modalBankInfo) modalBankInfo.textContent = bankText;
+
+    const hasQr = Boolean(cfg.qrDataUrl && /^data:image\/(png|jpeg|webp);base64,/i.test(cfg.qrDataUrl));
     if (publicPixQr) {
-      if (cfg.qrDataUrl && /^data:image\/(png|jpeg|webp);base64,/i.test(cfg.qrDataUrl)) {
-        publicPixQr.innerHTML = `<img src="${escapeHtml(cfg.qrDataUrl)}" alt="QR Code PIX oficial da ADPC" />`;
-      } else {
-        publicPixQr.innerHTML = `<span>QR CODE PIX<br />ADPC</span><small style="font-weight: 500; color: #52677b; margin-top: 4px;">Chave CNPJ: ${escapeHtml(cfg.pixKey)}</small>`;
-      }
+      publicPixQr.innerHTML = hasQr
+        ? `<img src="${escapeHtml(cfg.qrDataUrl)}" alt="QR Code PIX oficial da ADPC" />`
+        : `<span>QR CODE PIX<br />ADPC</span><small style="font-weight: 500; color: #52677b; margin-top: 4px;">Chave CNPJ: ${escapeHtml(cfg.pixKey)}</small>`;
+    }
+    if (modalPixQr) {
+      modalPixQr.innerHTML = hasQr
+        ? `<img src="${escapeHtml(cfg.qrDataUrl)}" alt="QR Code PIX oficial da ADPC" />`
+        : `<span>QR CODE<br />PIX</span>`;
     }
     const kEl = document.getElementById('cfg-pix-key');
     const bEl = document.getElementById('cfg-bank-info');
@@ -1620,16 +1633,17 @@
     if (bEl) bEl.value = cfg.bankInfo || '';
   };
 
-  const copyTextWithFeedback = async (value, label) => {
+  const copyTextWithFeedback = async (value, label, statusEl) => {
     try {
       await navigator.clipboard.writeText(value);
-      if (pixCopyStatus) pixCopyStatus.textContent = `${label} (${value}) copiada com sucesso!`;
+      if (statusEl) statusEl.textContent = `${label} (${value}) copiada!`;
     } catch {
-      if (pixCopyStatus) pixCopyStatus.textContent = `Copie manualmente: ${value}`;
+      if (statusEl) statusEl.textContent = `Copie manualmente: ${value}`;
     }
   };
 
-  copyPixKeyBtn?.addEventListener('click', () => copyTextWithFeedback(getPixConfig().pixKey, 'Chave PIX'));
+  copyPixKeyBtn?.addEventListener('click', () => copyTextWithFeedback(getPixConfig().pixKey, 'Chave PIX', pixCopyStatus));
+  modalCopyPixBtn?.addEventListener('click', () => copyTextWithFeedback(getPixConfig().pixKey, 'Chave PIX', modalPixStatus));
 
   adminPixForm?.addEventListener('submit', async (e) => {
     e.preventDefault();

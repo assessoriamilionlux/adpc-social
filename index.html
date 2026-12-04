@@ -24,7 +24,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="./css/styles.css?v=2.8" />
+  <link rel="stylesheet" href="./css/styles.css?v=2.9" />
 
   <!-- Structured Data (SEO) -->
   <script type="application/ld+json">
@@ -772,6 +772,23 @@
       </div>
     </div>
     <div class="modal__body">
+      <!-- Apoio Direto via PIX / Transferência na tela de Apoiar -->
+      <div class="interest-pix-card" aria-label="Dados para apoio via PIX">
+        <div class="interest-pix-card__qr" id="modal-pix-qr">
+          <span>QR CODE<br />PIX</span>
+        </div>
+        <div class="interest-pix-card__info">
+          <small class="interest-pix-card__label">Apoio Direto · Chave PIX (CNPJ)</small>
+          <strong class="interest-pix-card__key" id="modal-pix-key">07.359.564/0001-64</strong>
+          <span class="interest-pix-card__sub">Favorecido: <strong>Associação Desportiva Porto Colegiense</strong></span>
+          <span class="interest-pix-card__sub" id="modal-bank-info">Dados bancários a informar pela diretoria</span>
+          <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-top: 0.5rem;">
+            <button type="button" class="btn btn--gold btn--sm" id="modal-copy-pix-btn">Copiar Chave PIX</button>
+            <span id="modal-pix-status" style="font-size: 0.78rem; color: #0b6b48; font-weight: 700;" role="status"></span>
+          </div>
+        </div>
+      </div>
+
       <form id="interest-form">
         <div class="form-grid">
           <label class="form-field form-grid--full">
@@ -1502,7 +1519,7 @@
     </div>
   </dialog>
 
-  <script src="./js/storage.js?v=2.8" defer></script>
-  <script src="./js/app.js?v=2.8" defer></script>
+  <script src="./js/storage.js?v=2.9" defer></script>
+  <script src="./js/app.js?v=2.9" defer></script>
 </body>
 </html>

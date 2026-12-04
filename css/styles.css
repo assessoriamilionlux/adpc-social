@@ -138,8 +138,9 @@ button {
 .container {
   width: 100%;
   max-width: 1280px;
-  padding-inline: clamp(1rem, 3.5vw, 1.5rem);
+  padding-inline: clamp(1.125rem, 4vw, 1.5rem);
   margin-inline: auto;
+  overflow-x: clip;
 }
 
 .section {
@@ -1687,6 +1688,81 @@ h3 {
   padding: 4rem 0 2rem;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   font-size: 0.875rem;
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+.site-header,
+.top-bar,
+.metrics-bar,
+main {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.interest-pix-card {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 1rem;
+  align-items: center;
+  background: var(--surface-subtle);
+  border: 1.5px solid var(--border-light);
+  border-radius: var(--radius-md);
+  padding: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.interest-pix-card__qr {
+  width: 92px;
+  height: 92px;
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+  border: 1px solid var(--border-light);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--adpc-navy);
+  overflow: hidden;
+  margin-inline: auto;
+}
+
+.interest-pix-card__qr img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.interest-pix-card__label {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--adpc-blue);
+}
+
+.interest-pix-card__key {
+  display: block;
+  font-size: 1rem;
+  color: var(--adpc-navy);
+  margin: 2px 0;
+  word-break: break-word;
+}
+
+.interest-pix-card__sub {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--ink-secondary);
+}
+
+@media (max-width: 520px) {
+  .interest-pix-card {
+    grid-template-columns: 1fr;
+    text-align: center;
+  }
 }
 
 .footer-grid {
@@ -2319,11 +2395,25 @@ dialog.modal.is-maximized .modal__body {
 
 @media (max-width: 600px) {
   .container {
-    padding-inline: 1.125rem;
+    padding-inline: 1.25rem;
   }
 
   .section {
-    padding: 3.5rem 0;
+    padding: 3.25rem 0;
+  }
+
+  .section-head {
+    margin-bottom: 2rem;
+  }
+
+  .lead,
+  .hero__lead,
+  .text-justify,
+  .unit-card__body p,
+  .modality-card p,
+  .impact-card p {
+    text-align: left;
+    hyphens: none;
   }
 
   h1 {
