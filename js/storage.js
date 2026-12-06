@@ -7,7 +7,7 @@ window.ADPCStorage = (() => {
   'use strict';
 
   const DB_NAME = 'adpc_portal_db';
-  const DB_VERSION = 4;
+  const DB_VERSION = 5;
   const STORE_DOCS = 'documents';
   const STORE_REGS = 'registrations';
   const STORE_USERS = 'users';
@@ -65,6 +65,32 @@ window.ADPCStorage = (() => {
       fileUrl: './assets/docs/utilidade-publica-municipal-estadual-adpc.pdf',
       fileName: 'Utilidade-Publica-Municipal-Estadual-ADPC.pdf',
       createdAt: '2006-07-05T00:00:00.000Z',
+      isSeed: true,
+    },
+    {
+      id: 'seed-ata-eleicao-2025',
+      title: 'Ata de Eleição e Posse — Diretoria Executiva e Conselho Fiscal (2025–2027)',
+      category: 'Documentos institucionais',
+      year: 2025,
+      source: 'Assembleia Geral Ordinária · Cartório do Único Ofício',
+      summary: 'Assembleia Geral Ordinária de 17/05/2025 (registro nº 112, Livro 3, fls. 139, em 05/08/2025). Diretoria: Pedro de Castro Neri Júnior (Presidente), Claudete Bezerra da Silva (Vice-Presidente), Luís Lindebergue Barros da Silva (Tesoureiro) e Emerson Ferreira Leite (Secretário). Conselho Fiscal: Daniela Ramos Fortes, Djalma Santos de Castro e Cintia Santos de Castro Ferreira.',
+      status: 'Vigente',
+      fileUrl: './assets/docs/ata-eleicao-posse-2025-2027-adpc.pdf',
+      fileName: 'Ata-Eleicao-Posse-ADPC-2025-2027.pdf',
+      createdAt: '2025-08-05T00:00:00.000Z',
+      isSeed: true,
+    },
+    {
+      id: 'seed-estatuto-social-2026',
+      title: 'Estatuto Social e Primeira Alteração Estatutária (Lei nº 13.019/2014)',
+      category: 'Documentos institucionais',
+      year: 2026,
+      source: 'Assembleia Geral Extraordinária · Cartório do Único Ofício',
+      summary: 'Estatuto Social consolidado da ADPC com Primeira Alteração Estatutária aprovada em Assembleia Geral Extraordinária de 24/04/2026 (adequação à Lei nº 13.019/2014), registrada no Cartório do Único Ofício de Porto Real do Colégio – AL em 20/05/2026 (Livro 4 / Averbação AV.1/147).',
+      status: 'Vigente',
+      fileUrl: './assets/docs/estatuto-social-alteracao-2026-adpc.pdf',
+      fileName: 'Estatuto-Social-ADPC-2026.pdf',
+      createdAt: '2026-05-20T00:00:00.000Z',
       isSeed: true,
     },
     {
