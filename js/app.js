@@ -1110,6 +1110,16 @@
     }
   };
 
+  const clearAdminLoginFields = () => {
+    if (adminLoginForm) adminLoginForm.reset();
+    if (adminCpfInput) adminCpfInput.value = '';
+    if (adminPassInput) adminPassInput.value = '';
+  };
+
+  modalAdmin?.addEventListener('close', () => {
+    clearAdminLoginFields();
+  });
+
   const openAdminModal = async () => {
     if (adminLoginError) adminLoginError.textContent = '';
     if (adminSetupError) adminSetupError.textContent = '';
@@ -1126,10 +1136,10 @@
       if (adminGate) adminGate.hidden = true;
       if (adminWorkspace) adminWorkspace.hidden = true;
     } else {
+      clearAdminLoginFields();
       if (adminSetup) adminSetup.hidden = true;
       if (adminGate) adminGate.hidden = false;
       if (adminWorkspace) adminWorkspace.hidden = true;
-      if (adminPassInput) adminPassInput.value = '';
     }
     modalAdmin?.showModal();
   };
@@ -1239,7 +1249,7 @@
       ip,
     });
     if (adminLoginError) adminLoginError.textContent = '';
-    if (adminPassInput) adminPassInput.value = '';
+    clearAdminLoginFields();
     if (adminGate) adminGate.hidden = true;
     if (adminWorkspace) adminWorkspace.hidden = false;
     applyRolePermissions();
@@ -1259,6 +1269,8 @@
       });
     }
     currentAdminUser = null;
+    clearAdminLoginFields();
+    if (adminLoginError) adminLoginError.textContent = '';
     if (adminWorkspace) adminWorkspace.hidden = true;
     if (adminGate) adminGate.hidden = false;
   });
