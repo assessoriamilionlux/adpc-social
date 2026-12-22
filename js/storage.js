@@ -66,7 +66,10 @@ window.ADPCStorage = (() => {
   const apiRequest = async (action, { method = 'GET', body = null, auth = false } = {}) => {
     const headers = { Accept: 'application/json' };
     if (body !== null) headers['Content-Type'] = 'application/json';
-    if (auth && authToken) headers.Authorization = `Bearer ${authToken}`;
+    if (auth && authToken) {
+      headers.Authorization = `Bearer ${authToken}`;
+      headers['X-ADPC-Token'] = authToken;
+    }
 
     const res = await fetch(`${API_BASE}?action=${encodeURIComponent(action)}`, {
       method,

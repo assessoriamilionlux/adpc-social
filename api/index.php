@@ -66,15 +66,22 @@ function getClientIp(): string {
 }
 
 function getBearerToken(): string {
+    $xTok = $_SERVER['HTTP_X_ADPC_TOKEN'] ?? '';
+    if (is_string($xTok) && preg_match('/^[a-f0-9]{48,128}$/i', trim($xTok))) {
+        return trim($xTok);
+    }
     $hdr = $_SERVER['HTTP_AUTHORIZATION']
         ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION']
         ?? '';
     if (!$hdr && function_exists('apache_request_headers')) {
         $headers = apache_request_headers();
-        $hdr = $headers['Authorization'] ?? $headers['authorization'] ?? '';
+        $hdr = $headers['Authorization'] ?? $headers['authorization'] ?? $headers['X-ADPC-Token'] ?? $headers['x-adpc-token'] ?? '';
     }
     if (preg_match('/^Bearer\s+([a-f0-9]{48,128})$/i', trim($hdr), $m)) {
         return $m[1];
+    }
+    if (preg_match('/^[a-f0-9]{48,128}$/i', trim($hdr))) {
+        return trim($hdr);
     }
     $qToken = $_GET['token'] ?? '';
     if (is_string($qToken) && preg_match('/^[a-f0-9]{48,128}$/i', $qToken)) {
