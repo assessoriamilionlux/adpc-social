@@ -7,7 +7,7 @@ window.ADPCStorage = (() => {
   'use strict';
 
   const DB_NAME = 'adpc_portal_db';
-  const DB_VERSION = 5;
+  const DB_VERSION = 6;
   const STORE_DOCS = 'documents';
   const STORE_REGS = 'registrations';
   const STORE_USERS = 'users';
@@ -321,14 +321,45 @@ window.ADPCStorage = (() => {
     await tx(STORE_REGS, 'readwrite', (s) => s.clear());
   };
 
+  const SEED_USERS = [
+    {
+      id: 'USR-PRES-DJALMA',
+      name: 'Djalma Santos de Castro',
+      cpfHash: '31f3f5ad6cd69477fa22ae578ae9e1a2dbf86f49d4293e6b618836eb0914305d',
+      cpfMasked: '***.***.***-91',
+      role: 'presidente',
+      passwordHash: null,
+      needsPasswordSetup: true,
+      isSeed: true,
+      createdAt: '2026-12-22T00:00:00.000Z',
+    },
+  ];
+
   /* Users (RBAC — Max 10) & Access Logs (Master Audit) */
-  const getAllUsers = async () => {
+  const getAllUsersRaw = async () => {
     const db = await openDB();
     return new Promise((resolve, reject) => {
       const req = db.transaction(STORE_USERS, 'readonly').objectStore(STORE_USERS).getAll();
       req.onsuccess = () => resolve(req.result || []);
       req.onerror = () => reject(req.error);
     });
+  };
+
+  const ensureSeedUsers = async () => {
+    const existing = await getAllUsersRaw();
+    for (const seed of SEED_USERS) {
+      const hasSameId = existing.some((u) => u.id === seed.id);
+      const hasSameHash = existing.some((u) => u.cpfHash && u.cpfHash === seed.cpfHash);
+      const hasSameRole = seed.role === 'presidente' && existing.some((u) => u.role === 'presidente');
+      if (!hasSameId && !hasSameHash && !hasSameRole) {
+        await tx(STORE_USERS, 'readwrite', (s) => s.put(seed));
+      }
+    }
+  };
+
+  const getAllUsers = async () => {
+    await ensureSeedUsers();
+    return getAllUsersRaw();
   };
 
   const saveUser = async (user) => {
@@ -341,7 +372,7 @@ window.ADPCStorage = (() => {
     if (!existing && all.length >= MAX_USERS) {
       throw new Error('Limite máximo de 10 usuários autorizados atingido.');
     }
-    if (all.some((u) => u.cpf === cleanCpf && u.id !== user.id)) {
+    if (all.some((u) => ((u.cpf && u.cpf === cleanCpf) || (u.cpfHash && user.cpfHash && u.cpfHash === user.cpfHash)) && u.id !== user.id)) {
       throw new Error('Já existe um gestor cadastrado com este CPF.');
     }
     if (user.role === 'master' && all.some((u) => u.role === 'master' && u.id !== user.id)) {
@@ -354,8 +385,12 @@ window.ADPCStorage = (() => {
       id: user.id || `USR-${Date.now()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`,
       name: String(user.name || '').trim().slice(0, 100),
       cpf: cleanCpf,
+      cpfHash: user.cpfHash || existing?.cpfHash || '',
+      cpfMasked: cleanCpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.***.***-$4'),
       role: user.role,
       passwordHash: user.passwordHash,
+      needsPasswordSetup: Boolean(user.needsPasswordSetup),
+      isSeed: Boolean(existing?.isSeed || user.isSeed),
       createdAt: existing?.createdAt || new Date().toISOString(),
     };
     await tx(STORE_USERS, 'readwrite', (s) => s.put(record));

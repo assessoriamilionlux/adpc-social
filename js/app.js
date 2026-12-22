@@ -1120,10 +1120,27 @@
     clearAdminLoginFields();
   });
 
+  const hashCpf = async (cpfDigits) => {
+    const data = new TextEncoder().encode(`ADPC-CPF-2026:${cpfDigits}`);
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  };
+
+  const openMasterSetupBtn = document.getElementById('open-master-setup-btn');
+  openMasterSetupBtn?.addEventListener('click', () => {
+    if (adminGate) adminGate.hidden = true;
+    if (adminSetup) adminSetup.hidden = false;
+    if (adminSetupError) adminSetupError.textContent = '';
+  });
+
   const openAdminModal = async () => {
     if (adminLoginError) adminLoginError.textContent = '';
     if (adminSetupError) adminSetupError.textContent = '';
     const users = await window.ADPCStorage.getAllUsers();
+    const hasMaster = users.some((u) => u.role === 'master');
+    if (openMasterSetupBtn) openMasterSetupBtn.hidden = hasMaster;
 
     if (currentAdminUser) {
       if (adminSetup) adminSetup.hidden = true;
@@ -1167,10 +1184,12 @@
     }
 
     try {
+      const cpfHash = await hashCpf(cpfDigits);
       const passwordHash = await hashPassword(cpfDigits, pass);
       const created = await window.ADPCStorage.saveUser({
         name,
         cpf: cpfDigits,
+        cpfHash,
         role: 'master',
         passwordHash,
       });
@@ -1213,8 +1232,43 @@
     }
 
     const users = await window.ADPCStorage.getAllUsers();
-    const found = users.find((u) => u.cpf === cpfDigits);
+    const cpfHash = await hashCpf(cpfDigits);
+    let found = users.find((u) => (u.cpf && u.cpf === cpfDigits) || (u.cpfHash && u.cpfHash === cpfHash));
     const hash = await hashPassword(cpfDigits, pass);
+
+    if (found && found.needsPasswordSetup) {
+      if (pass.length < 8) {
+        if (adminLoginError) {
+          adminLoginError.textContent = `Primeiro acesso de ${found.name} (${ROLE_LABELS[found.role] || found.role}): defina uma senha particular com no mínimo 8 caracteres e clique em Entrar no Painel.`;
+        }
+        return;
+      }
+      found = await window.ADPCStorage.saveUser({
+        ...found,
+        cpf: cpfDigits,
+        cpfHash,
+        passwordHash: hash,
+        needsPasswordSetup: false,
+      });
+      adminFailedAttempts = 0;
+      currentAdminUser = found;
+      const ip = await fetchClientIp();
+      await window.ADPCStorage.addAccessLog({
+        userId: found.id,
+        userName: found.name,
+        cpf: found.cpf,
+        role: found.role,
+        action: 'PRIMEIRO_ACESSO_E_LOGIN',
+        ip,
+      });
+      if (adminLoginError) adminLoginError.textContent = '';
+      clearAdminLoginFields();
+      if (adminGate) adminGate.hidden = true;
+      if (adminWorkspace) adminWorkspace.hidden = false;
+      applyRolePermissions();
+      await refreshAdminLists();
+      return;
+    }
 
     if (!found || found.passwordHash !== hash) {
       adminFailedAttempts += 1;
@@ -1293,8 +1347,9 @@
     }
 
     try {
+      const cpfHash = await hashCpf(cpfDigits);
       const passwordHash = await hashPassword(cpfDigits, pass);
-      const created = await window.ADPCStorage.saveUser({ name, cpf: cpfDigits, role, passwordHash });
+      const created = await window.ADPCStorage.saveUser({ name, cpf: cpfDigits, cpfHash, role, passwordHash });
       const ip = await fetchClientIp();
       await window.ADPCStorage.addAccessLog({
         userId: currentAdminUser.id,
@@ -1429,12 +1484,15 @@
             u.role !== 'master' &&
             u.id !== currentAdminUser?.id &&
             (currentAdminUser?.role === 'master' || u.role !== 'presidente');
-          const maskedCpf = u.cpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.***.***-$4');
+          const maskedCpf = u.cpf
+            ? u.cpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.***.***-$4')
+            : (u.cpfMasked || '***.***.***-**');
+          const statusNote = u.needsPasswordSetup ? ' · Aguardando 1º acesso' : '';
           return `
           <div class="admin-row">
             <div>
               <strong>${escapeHtml(u.name)}</strong> <span class="role-badge role-badge--${escapeHtml(u.role)}">${escapeHtml(ROLE_LABELS[u.role] || u.role)}</span><br />
-              <small>ID: ${escapeHtml(u.id)} · CPF: ${escapeHtml(maskedCpf)}</small>
+              <small>ID: ${escapeHtml(u.id)} · CPF: ${escapeHtml(maskedCpf)}${escapeHtml(statusNote)}</small>
             </div>
             ${canRemove ? `<button type="button" class="btn btn--outline-dark btn--sm" data-del-user="${escapeHtml(u.id)}">Revogar</button>` : ''}
           </div>`;
@@ -1594,6 +1652,8 @@
      10. PIX & Bank Support Area (Default CNPJ Key + Admin Config)
      ------------------------------------------------------------------------ */
   const PIX_CONFIG_KEY = 'adpc_pix_support_v1';
+  const DEFAULT_BANK_INFO = '403 - Cora SCFI · Ag. 0001 · Conta 1558175-7';
+  const DEFAULT_PIX_QR = './assets/qrcode-pix-adpc.jpg';
   const publicPixKey = document.getElementById('public-pix-key');
   const publicBankInfo = document.getElementById('public-bank-info');
   const publicPixQr = document.getElementById('public-pix-qr');
@@ -1612,37 +1672,34 @@
       const parsed = JSON.parse(localStorage.getItem(PIX_CONFIG_KEY) || '{}');
       return {
         pixKey: parsed.pixKey || DEFAULT_PIX_CNPJ,
-        bankInfo: parsed.bankInfo || '',
+        bankInfo: parsed.bankInfo || DEFAULT_BANK_INFO,
         qrDataUrl: parsed.qrDataUrl || '',
       };
     } catch {
-      return { pixKey: DEFAULT_PIX_CNPJ, bankInfo: '', qrDataUrl: '' };
+      return { pixKey: DEFAULT_PIX_CNPJ, bankInfo: DEFAULT_BANK_INFO, qrDataUrl: '' };
     }
   };
 
   const renderPixPublic = () => {
     const cfg = getPixConfig();
-    const bankText = cfg.bankInfo || 'Dados bancários a informar pela diretoria';
+    const bankText = cfg.bankInfo || DEFAULT_BANK_INFO;
     if (publicPixKey) publicPixKey.textContent = cfg.pixKey;
     if (publicBankInfo) publicBankInfo.textContent = bankText;
     if (modalPixKey) modalPixKey.textContent = cfg.pixKey;
     if (modalBankInfo) modalBankInfo.textContent = bankText;
 
-    const hasQr = Boolean(cfg.qrDataUrl && /^data:image\/(png|jpeg|webp);base64,/i.test(cfg.qrDataUrl));
+    const hasCustomQr = Boolean(cfg.qrDataUrl && /^data:image\/(png|jpeg|webp);base64,/i.test(cfg.qrDataUrl));
+    const qrSrc = hasCustomQr ? cfg.qrDataUrl : DEFAULT_PIX_QR;
     if (publicPixQr) {
-      publicPixQr.innerHTML = hasQr
-        ? `<img src="${escapeHtml(cfg.qrDataUrl)}" alt="QR Code PIX oficial da ADPC" />`
-        : `<span>QR CODE PIX<br />ADPC</span><small style="font-weight: 500; color: #52677b; margin-top: 4px;">Chave CNPJ: ${escapeHtml(cfg.pixKey)}</small>`;
+      publicPixQr.innerHTML = `<img src="${escapeHtml(qrSrc)}" alt="QR Code PIX oficial da ADPC — CNPJ ${escapeHtml(cfg.pixKey)}" loading="lazy" decoding="async" />`;
     }
     if (modalPixQr) {
-      modalPixQr.innerHTML = hasQr
-        ? `<img src="${escapeHtml(cfg.qrDataUrl)}" alt="QR Code PIX oficial da ADPC" />`
-        : `<span>QR CODE<br />PIX</span>`;
+      modalPixQr.innerHTML = `<img src="${escapeHtml(qrSrc)}" alt="QR Code PIX oficial da ADPC — CNPJ ${escapeHtml(cfg.pixKey)}" loading="lazy" decoding="async" />`;
     }
     const kEl = document.getElementById('cfg-pix-key');
     const bEl = document.getElementById('cfg-bank-info');
     if (kEl) kEl.value = cfg.pixKey;
-    if (bEl) bEl.value = cfg.bankInfo || '';
+    if (bEl) bEl.value = bankText;
   };
 
   const copyTextWithFeedback = async (value, label, statusEl) => {
