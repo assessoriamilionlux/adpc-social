@@ -1,19 +1,97 @@
 /* ==========================================================================
-   ADPC — Ambiente de Armazenamento Local Persistente (IndexedDB)
-   Armazena Documentos da Transparência (com arquivos reais) e Inscrições
+   ADPC — Camada de Armazenamento Centralizada (API PHP Hostinger + Fallback IndexedDB)
+   Garante sincronização real entre todos os perfis e dispositivos em adpc.social
    ========================================================================== */
 
 window.ADPCStorage = (() => {
   'use strict';
 
+  const API_BASE = './api/index.php';
   const DB_NAME = 'adpc_portal_db';
-  const DB_VERSION = 6;
+  const DB_VERSION = 7;
   const STORE_DOCS = 'documents';
   const STORE_REGS = 'registrations';
   const STORE_USERS = 'users';
   const STORE_LOGS = 'access_logs';
-  const MAX_USERS = 10;
+  const DELETED_SEEDS_KEY = 'adpc_deleted_seeds_v1';
+  const PIX_CONFIG_KEY = 'adpc_pix_support_v1';
+  const MAX_USERS = 5;
 
+  const DEFAULT_PIX_CONFIG = {
+    pixKey: '07.359.564/0001-64',
+    bankInfo: '403 - Cora SCFI · Ag. 0001 · Conta 1558175-7',
+    qrUrl: './assets/qrcode-pix-adpc.jpg',
+  };
+
+  let authToken = '';
+  let serverCheckPromise = null;
+  let serverAvailable = false;
+
+  const setAuthToken = (tok) => {
+    authToken = typeof tok === 'string' ? tok : '';
+  };
+
+  const getAuthToken = () => authToken;
+
+  const isServerMode = () => serverAvailable;
+
+  const checkServer = async () => {
+    if (serverCheckPromise) return serverCheckPromise;
+    serverCheckPromise = (async () => {
+      if (window.location.protocol === 'file:') {
+        serverAvailable = false;
+        return false;
+      }
+      try {
+        const res = await fetch(`${API_BASE}?action=health`, {
+          method: 'GET',
+          cache: 'no-store',
+          headers: { Accept: 'application/json' },
+        });
+        if (!res.ok) {
+          serverAvailable = false;
+          return false;
+        }
+        const json = await res.json();
+        serverAvailable = Boolean(json && json.ok === true);
+        return serverAvailable;
+      } catch {
+        serverAvailable = false;
+        return false;
+      }
+    })();
+    return serverCheckPromise;
+  };
+
+  const apiRequest = async (action, { method = 'GET', body = null, auth = false } = {}) => {
+    const headers = { Accept: 'application/json' };
+    if (body !== null) headers['Content-Type'] = 'application/json';
+    if (auth && authToken) headers.Authorization = `Bearer ${authToken}`;
+
+    const res = await fetch(`${API_BASE}?action=${encodeURIComponent(action)}`, {
+      method,
+      cache: 'no-store',
+      headers,
+      body: body !== null ? JSON.stringify(body) : undefined,
+    });
+    const text = await res.text();
+    let data = {};
+    try {
+      data = text ? JSON.parse(text) : {};
+    } catch {
+      data = { error: 'Resposta inválida do servidor.' };
+    }
+    if (!res.ok) {
+      const err = new Error(data.error || `Erro no servidor (${res.status}).`);
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  };
+
+  /* ------------------------------------------------------------------------
+     Fallback Local (IndexedDB — usado apenas se PHP não estiver disponível)
+     ------------------------------------------------------------------------ */
   const SEED_DOCS = [
     {
       id: 'seed-cnpj',
@@ -108,6 +186,21 @@ window.ADPCStorage = (() => {
     },
   ];
 
+  const SEED_USERS = [
+    {
+      id: 'USR-PRES-DJALMA',
+      name: 'Djalma Santos de Castro',
+      cpf: '',
+      cpfHash: '31f3f5ad6cd69477fa22ae578ae9e1a2dbf86f49d4293e6b618836eb0914305d',
+      cpfMasked: '***.***.***-91',
+      role: 'presidente',
+      passwordHash: null,
+      needsPasswordSetup: true,
+      isSeed: true,
+      createdAt: '2026-12-22T00:00:00.000Z',
+    },
+  ];
+
   let dbPromise = null;
 
   const openDB = () => {
@@ -116,18 +209,10 @@ window.ADPCStorage = (() => {
       const req = indexedDB.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = (e) => {
         const db = e.target.result;
-        if (!db.objectStoreNames.contains(STORE_DOCS)) {
-          db.createObjectStore(STORE_DOCS, { keyPath: 'id' });
-        }
-        if (!db.objectStoreNames.contains(STORE_REGS)) {
-          db.createObjectStore(STORE_REGS, { keyPath: 'id' });
-        }
-        if (!db.objectStoreNames.contains(STORE_USERS)) {
-          db.createObjectStore(STORE_USERS, { keyPath: 'id' });
-        }
-        if (!db.objectStoreNames.contains(STORE_LOGS)) {
-          db.createObjectStore(STORE_LOGS, { keyPath: 'id' });
-        }
+        if (!db.objectStoreNames.contains(STORE_DOCS)) db.createObjectStore(STORE_DOCS, { keyPath: 'id' });
+        if (!db.objectStoreNames.contains(STORE_REGS)) db.createObjectStore(STORE_REGS, { keyPath: 'id' });
+        if (!db.objectStoreNames.contains(STORE_USERS)) db.createObjectStore(STORE_USERS, { keyPath: 'id' });
+        if (!db.objectStoreNames.contains(STORE_LOGS)) db.createObjectStore(STORE_LOGS, { keyPath: 'id' });
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
@@ -146,30 +231,19 @@ window.ADPCStorage = (() => {
     });
   };
 
-  const ensureSeed = async () => {
-    const existing = await getAllDocsRaw();
-    const byId = new Map(existing.map((d) => [d.id, d]));
-    for (const doc of SEED_DOCS) {
-      const cur = byId.get(doc.id);
-      if (!cur || (cur.isSeed && cur.fileUrl !== doc.fileUrl) || (cur.isSeed && cur.title !== doc.title)) {
-        await tx(STORE_DOCS, 'readwrite', (s) => s.put(doc));
-      }
+  const getDeletedSeeds = () => {
+    try {
+      const arr = JSON.parse(localStorage.getItem(DELETED_SEEDS_KEY) || '[]');
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
     }
   };
 
-  const getAllDocsRaw = async () => {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const req = db.transaction(STORE_DOCS, 'readonly').objectStore(STORE_DOCS).getAll();
-      req.onsuccess = () => resolve(req.result || []);
-      req.onerror = () => reject(req.error);
-    });
-  };
-
-  const getAllDocs = async () => {
-    await ensureSeed();
-    const list = await getAllDocsRaw();
-    return list.sort((a, b) => (b.year - a.year) || String(b.createdAt).localeCompare(String(a.createdAt)));
+  const markSeedDeleted = (id) => {
+    const list = new Set(getDeletedSeeds());
+    list.add(id);
+    localStorage.setItem(DELETED_SEEDS_KEY, JSON.stringify(Array.from(list)));
   };
 
   const ALLOWED_DATA_MIMES = [
@@ -187,7 +261,10 @@ window.ADPCStorage = (() => {
   const isSafeFileUrl = (url) => {
     if (!url || typeof url !== 'string') return false;
     const trimmed = url.trim();
-    if (/^\.\/assets\/docs\/[a-zA-Z0-9._-]+\.(pdf|png|jpg|jpeg|csv|xlsx)$/i.test(trimmed)) {
+    if (/^\.\/assets\/(docs\/)?[a-zA-Z0-9._-]+\.(pdf|png|jpg|jpeg|webp|csv|xlsx)$/i.test(trimmed)) {
+      return true;
+    }
+    if (/^\.\/api\/index\.php\?action=file&scope=(public|private)&name=[a-zA-Z0-9._%-]+(&token=[a-f0-9]+)?$/i.test(trimmed)) {
       return true;
     }
     if (trimmed.startsWith('data:')) {
@@ -195,32 +272,6 @@ window.ADPCStorage = (() => {
       return Boolean(m && ALLOWED_DATA_MIMES.includes(m[1].toLowerCase()));
     }
     return false;
-  };
-
-  const saveDoc = async (doc) => {
-    const safeFileUrl = isSafeFileUrl(doc.fileUrl) ? doc.fileUrl.trim() : '';
-    const safeFileDataUrl = isSafeFileUrl(doc.fileDataUrl) ? doc.fileDataUrl.trim() : '';
-    const record = {
-      id: String(doc.id || `doc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`).slice(0, 80),
-      title: String(doc.title || '').trim().slice(0, 200),
-      category: String(doc.category || 'Documentos institucionais').slice(0, 80),
-      year: Math.min(2099, Math.max(2004, Number(doc.year) || new Date().getFullYear())),
-      source: String(doc.source || 'ADPC').trim().slice(0, 120),
-      summary: String(doc.summary || '').trim().slice(0, 1000),
-      status: String(doc.status || 'Publicado').slice(0, 40),
-      fileUrl: safeFileUrl,
-      fileDataUrl: safeFileDataUrl,
-      fileName: String(doc.fileName || '').replace(/[^\w.\-\s]/g, '').slice(0, 120),
-      fileType: String(doc.fileType || '').slice(0, 100),
-      createdAt: doc.createdAt || new Date().toISOString(),
-      isSeed: Boolean(doc.isSeed),
-    };
-    await tx(STORE_DOCS, 'readwrite', (s) => s.put(record));
-    return record;
-  };
-
-  const deleteDoc = async (id) => {
-    await tx(STORE_DOCS, 'readwrite', (s) => s.delete(id));
   };
 
   const isValidCPFDigits = (cpf) => {
@@ -238,75 +289,158 @@ window.ADPCStorage = (() => {
     return d2 === parseInt(d[10], 10);
   };
 
-  let sanitizedOnce = false;
-  const sanitizeLegacyRegistrations = async () => {
-    if (sanitizedOnce) return;
-    sanitizedOnce = true;
-    const all = await getAllRegistrationsRaw();
-    const seenCpfs = new Set();
-    for (const r of all) {
-      const cleanCpf = String(r.cpf || '').replace(/\D/g, '');
-      if (!isValidCPFDigits(cleanCpf) || seenCpfs.has(cleanCpf)) {
-        await tx(STORE_REGS, 'readwrite', (s) => s.delete(r.id));
-      } else {
-        seenCpfs.add(cleanCpf);
-      }
-    }
-  };
-
-  const getAllRegistrationsRaw = async () => {
+  const getAllDocsRaw = async () => {
     const db = await openDB();
     return new Promise((resolve, reject) => {
-      const req = db.transaction(STORE_REGS, 'readonly').objectStore(STORE_REGS).getAll();
-      req.onsuccess = () => {
-        const list = req.result || [];
-        list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-        resolve(list);
-      };
+      const req = db.transaction(STORE_DOCS, 'readonly').objectStore(STORE_DOCS).getAll();
+      req.onsuccess = () => resolve(req.result || []);
       req.onerror = () => reject(req.error);
     });
   };
 
-  const getAllRegistrations = async () => {
-    await sanitizeLegacyRegistrations();
-    return getAllRegistrationsRaw();
+  const ensureSeedLocal = async () => {
+    const existing = await getAllDocsRaw();
+    const deleted = new Set(getDeletedSeeds());
+    const byId = new Map(existing.map((d) => [d.id, d]));
+    for (const doc of SEED_DOCS) {
+      if (deleted.has(doc.id)) continue;
+      if (!byId.has(doc.id)) {
+        await tx(STORE_DOCS, 'readwrite', (s) => s.put(doc));
+      }
+    }
   };
 
-  const findDuplicateRegistration = async (data) => {
-    const cleanCpf = String(data.cpf || '').replace(/\D/g, '');
-    const normName = String(data.atleta || '').trim().toLowerCase();
-    const dob = String(data.nascimento || '').trim();
-    const all = await getAllRegistrations();
-    return (
-      all.find((r) => {
-        const rCpf = String(r.cpf || '').replace(/\D/g, '');
-        if (cleanCpf && rCpf === cleanCpf) return true;
-        const rName = String(r.atleta || '').trim().toLowerCase();
-        const rDob = String(r.nascimento || '').trim();
-        return Boolean(normName && dob && rName === normName && rDob === dob);
-      }) || null
-    );
+  const getAllRegsRaw = async () => {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const req = db.transaction(STORE_REGS, 'readonly').objectStore(STORE_REGS).getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error);
+    });
+  };
+
+  const getAllUsersRaw = async () => {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const req = db.transaction(STORE_USERS, 'readonly').objectStore(STORE_USERS).getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error);
+    });
+  };
+
+  const ensureSeedUsersLocal = async () => {
+    const existing = await getAllUsersRaw();
+    for (const seed of SEED_USERS) {
+      const hasPres = existing.some((u) => u.id === seed.id || u.role === 'presidente');
+      if (!hasPres) {
+        await tx(STORE_USERS, 'readwrite', (s) => s.put(seed));
+      }
+    }
+  };
+
+  const hashLocal = async (str) => {
+    const data = new TextEncoder().encode(str);
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  };
+
+  /* ------------------------------------------------------------------------
+     Unified Public + Admin API (Server-First, Local-Fallback)
+     ------------------------------------------------------------------------ */
+  const getPublicState = async () => {
+    if (await checkServer()) {
+      return apiRequest('public_state');
+    }
+    await ensureSeedLocal();
+    await ensureSeedUsersLocal();
+    const [docs, regs, users] = await Promise.all([getAllDocsRaw(), getAllRegsRaw(), getAllUsersRaw()]);
+    docs.sort((a, b) => (b.year - a.year) || String(b.createdAt).localeCompare(String(a.createdAt)));
+    let pixConfig = { ...DEFAULT_PIX_CONFIG };
+    try {
+      const parsed = JSON.parse(localStorage.getItem(PIX_CONFIG_KEY) || '{}');
+      pixConfig = {
+        pixKey: parsed.pixKey || DEFAULT_PIX_CONFIG.pixKey,
+        bankInfo: parsed.bankInfo || DEFAULT_PIX_CONFIG.bankInfo,
+        qrUrl: parsed.qrDataUrl || parsed.qrUrl || DEFAULT_PIX_CONFIG.qrUrl,
+      };
+    } catch { /* defaults */ }
+    return {
+      documents: docs,
+      pixConfig,
+      hasMaster: users.some((u) => u.role === 'master'),
+      stats: { docsCount: docs.length, regsCount: regs.length },
+    };
+  };
+
+  const getAllDocs = async () => {
+    const st = await getPublicState();
+    return st.documents || [];
+  };
+
+  const saveDoc = async (doc) => {
+    if (await checkServer()) {
+      const res = await apiRequest('doc_save', { method: 'POST', body: doc, auth: true });
+      return res.document;
+    }
+    const existingList = await getAllDocsRaw();
+    const prev = doc.id ? existingList.find((d) => d.id === doc.id) : null;
+    const safeFileUrl = isSafeFileUrl(doc.fileUrl) ? doc.fileUrl.trim() : (prev?.fileUrl || '');
+    const safeFileDataUrl = isSafeFileUrl(doc.fileDataUrl) ? doc.fileDataUrl.trim() : (prev?.fileDataUrl || '');
+    const record = {
+      id: String(doc.id || `doc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`).slice(0, 80),
+      title: String(doc.title || '').trim().slice(0, 200),
+      category: String(doc.category || 'Documentos institucionais').slice(0, 80),
+      year: Math.min(2099, Math.max(2004, Number(doc.year) || new Date().getFullYear())),
+      source: String(doc.source || 'ADPC').trim().slice(0, 120),
+      summary: String(doc.summary || '').trim().slice(0, 1000),
+      status: prev ? 'Atualizado' : String(doc.status || 'Publicado').slice(0, 40),
+      fileUrl: safeFileDataUrl ? '' : safeFileUrl,
+      fileDataUrl: safeFileDataUrl,
+      fileName: String(doc.fileName || prev?.fileName || '').replace(/[^\w.\-\s]/g, '').slice(0, 120),
+      fileType: String(doc.fileType || prev?.fileType || '').slice(0, 100),
+      createdAt: prev?.createdAt || doc.createdAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      isSeed: Boolean(prev?.isSeed || doc.isSeed),
+    };
+    await tx(STORE_DOCS, 'readwrite', (s) => s.put(record));
+    return record;
+  };
+
+  const deleteDoc = async (id) => {
+    if (await checkServer()) {
+      await apiRequest('doc_delete', { method: 'POST', body: { id }, auth: true });
+      return;
+    }
+    markSeedDeleted(id);
+    await tx(STORE_DOCS, 'readwrite', (s) => s.delete(id));
   };
 
   const saveRegistration = async (data) => {
-    if (!isValidCPFDigits(data.cpf)) {
+    if (await checkServer()) {
+      return apiRequest('register', { method: 'POST', body: data });
+    }
+    const cleanCpf = String(data.cpf || '').replace(/\D/g, '');
+    if (!isValidCPFDigits(cleanCpf)) {
       throw new Error('CPF do aluno inválido.');
     }
-    const existing = await findDuplicateRegistration(data);
+    const all = await getAllRegsRaw();
+    const normName = String(data.atleta || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const existing = all.find((r) => {
+      const rCpf = String(r.cpf || '').replace(/\D/g, '');
+      const rName = String(r.atleta || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      return (rCpf && rCpf === cleanCpf) || (normName && data.nascimento && rName === normName && r.nascimento === data.nascimento);
+    });
     if (existing) {
-      return { duplicate: true, record: existing };
+      return { duplicate: true, record: existing, existing };
     }
-
-    const all = await getAllRegistrations();
-    const used = new Set(all.map((r) => r.protocol));
     const year = new Date().getFullYear();
-    let seq = all.length + 1;
-    let protocol = `ADPC-${year}-${String(seq).padStart(4, '0')}`;
-    while (used.has(protocol)) {
-      seq += 1;
-      protocol = `ADPC-${year}-${String(seq).padStart(4, '0')}`;
-    }
-
+    const maxSeq = all.reduce((max, r) => {
+      const m = String(r.protocol || '').match(new RegExp(`^ADPC-${year}-(\\d{4,})$`));
+      return m ? Math.max(max, parseInt(m[1], 10)) : max;
+    }, 0);
+    const protocol = `ADPC-${year}-${String(maxSeq + 1).padStart(4, '0')}`;
     const record = {
       id: `reg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       protocol,
@@ -317,125 +451,190 @@ window.ADPCStorage = (() => {
     return { duplicate: false, record };
   };
 
+  const deleteRegistration = async (id) => {
+    if (await checkServer()) {
+      await apiRequest('reg_delete', { method: 'POST', body: { id }, auth: true });
+      return;
+    }
+    await tx(STORE_REGS, 'readwrite', (s) => s.delete(id));
+  };
+
   const clearRegistrations = async () => {
+    if (await checkServer()) {
+      await apiRequest('reg_clear', { method: 'POST', body: {}, auth: true });
+      return;
+    }
     await tx(STORE_REGS, 'readwrite', (s) => s.clear());
   };
 
-  const SEED_USERS = [
-    {
-      id: 'USR-PRES-DJALMA',
-      name: 'Djalma Santos de Castro',
-      cpfHash: '31f3f5ad6cd69477fa22ae578ae9e1a2dbf86f49d4293e6b618836eb0914305d',
-      cpfMasked: '***.***.***-91',
-      role: 'presidente',
-      passwordHash: null,
-      needsPasswordSetup: true,
-      isSeed: true,
-      createdAt: '2026-12-22T00:00:00.000Z',
-    },
-  ];
-
-  /* Users (RBAC — Max 10) & Access Logs (Master Audit) */
-  const getAllUsersRaw = async () => {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const req = db.transaction(STORE_USERS, 'readonly').objectStore(STORE_USERS).getAll();
-      req.onsuccess = () => resolve(req.result || []);
-      req.onerror = () => reject(req.error);
-    });
+  const authSetupMaster = async ({ name, cpf, password }) => {
+    if (await checkServer()) {
+      const res = await apiRequest('auth_setup_master', {
+        method: 'POST',
+        body: { name, cpf, password },
+      });
+      setAuthToken(res.token);
+      return res.user;
+    }
+    const cleanCpf = String(cpf || '').replace(/\D/g, '');
+    if (!isValidCPFDigits(cleanCpf)) throw new Error('CPF inválido.');
+    if (password.length < 8) throw new Error('A senha deve ter pelo menos 8 caracteres.');
+    const cpfHash = await hashLocal(`ADPC-CPF-2026:${cleanCpf}`);
+    const passwordHash = await hashLocal(`ADPC-AUTH-2026:${cleanCpf}:${password}`);
+    const record = {
+      id: `USR-MASTER-${Date.now()}`,
+      name: String(name || '').trim().slice(0, 100),
+      cpf: cleanCpf,
+      cpfHash,
+      cpfMasked: cleanCpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.***.***-$4'),
+      role: 'master',
+      passwordHash,
+      needsPasswordSetup: false,
+      createdAt: new Date().toISOString(),
+    };
+    await tx(STORE_USERS, 'readwrite', (s) => s.put(record));
+    return record;
   };
 
-  const ensureSeedUsers = async () => {
-    const existing = await getAllUsersRaw();
-    for (const seed of SEED_USERS) {
-      const hasSameId = existing.some((u) => u.id === seed.id);
-      const hasSameHash = existing.some((u) => u.cpfHash && u.cpfHash === seed.cpfHash);
-      const hasSameRole = seed.role === 'presidente' && existing.some((u) => u.role === 'presidente');
-      if (!hasSameId && !hasSameHash && !hasSameRole) {
-        await tx(STORE_USERS, 'readwrite', (s) => s.put(seed));
+  const authLogin = async ({ cpf, password }) => {
+    if (await checkServer()) {
+      const res = await apiRequest('auth_login', {
+        method: 'POST',
+        body: { cpf, password },
+      });
+      setAuthToken(res.token);
+      return res.user;
+    }
+    await ensureSeedUsersLocal();
+    const cleanCpf = String(cpf || '').replace(/\D/g, '');
+    if (!isValidCPFDigits(cleanCpf)) throw new Error('CPF inválido.');
+    const users = await getAllUsersRaw();
+    const cpfHash = await hashLocal(`ADPC-CPF-2026:${cleanCpf}`);
+    const passHash = await hashLocal(`ADPC-AUTH-2026:${cleanCpf}:${password}`);
+    const found = users.find((u) => (u.cpf && u.cpf === cleanCpf) || (u.cpfHash && u.cpfHash === cpfHash));
+    if (!found) throw new Error('CPF ou senha incorretos.');
+    if (found.needsPasswordSetup) {
+      if (password.length < 8) {
+        throw new Error(`Primeiro acesso de ${found.name}: defina uma senha particular com no mínimo 8 caracteres e clique em Entrar no Painel.`);
       }
+      const updated = {
+        ...found,
+        cpf: cleanCpf,
+        cpfHash,
+        cpfMasked: cleanCpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.***.***-$4'),
+        passwordHash: passHash,
+        needsPasswordSetup: false,
+      };
+      await tx(STORE_USERS, 'readwrite', (s) => s.put(updated));
+      return updated;
     }
+    if (found.passwordHash !== passHash) throw new Error('CPF ou senha incorretos.');
+    return found;
   };
 
-  const getAllUsers = async () => {
-    await ensureSeedUsers();
-    return getAllUsersRaw();
+  const authLogout = async () => {
+    if (await checkServer()) {
+      try {
+        await apiRequest('auth_logout', { method: 'POST', body: {}, auth: true });
+      } catch { /* ignore */ }
+    }
+    setAuthToken('');
   };
 
-  const saveUser = async (user) => {
-    const cleanCpf = String(user.cpf || '').replace(/\D/g, '');
-    if (!isValidCPFDigits(cleanCpf)) {
-      throw new Error('CPF inválido.');
+  const getAdminState = async () => {
+    if (await checkServer()) {
+      return apiRequest('admin_state', { method: 'GET', auth: true });
     }
-    const all = await getAllUsers();
-    const existing = all.find((u) => u.id === user.id);
-    if (!existing && all.length >= MAX_USERS) {
-      throw new Error('Limite máximo de 10 usuários autorizados atingido.');
+    await ensureSeedLocal();
+    await ensureSeedUsersLocal();
+    const [documents, registrations, users] = await Promise.all([
+      getAllDocsRaw(),
+      getAllRegsRaw(),
+      getAllUsersRaw(),
+    ]);
+    documents.sort((a, b) => (b.year - a.year) || String(b.createdAt).localeCompare(String(a.createdAt)));
+    registrations.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    const st = await getPublicState();
+    return {
+      documents,
+      registrations,
+      users,
+      logs: [],
+      pixConfig: st.pixConfig,
+      maxUsers: MAX_USERS,
+    };
+  };
+
+  const saveUser = async ({ name, cpf, role, password }) => {
+    if (await checkServer()) {
+      const res = await apiRequest('user_save', {
+        method: 'POST',
+        body: { name, cpf, role, password },
+        auth: true,
+      });
+      return res.user;
     }
-    if (all.some((u) => ((u.cpf && u.cpf === cleanCpf) || (u.cpfHash && user.cpfHash && u.cpfHash === user.cpfHash)) && u.id !== user.id)) {
+    const cleanCpf = String(cpf || '').replace(/\D/g, '');
+    if (!isValidCPFDigits(cleanCpf)) throw new Error('CPF inválido.');
+    const all = await getAllUsersRaw();
+    if (all.length >= MAX_USERS) throw new Error(`Limite máximo de ${MAX_USERS} usuários autorizados atingido.`);
+    const cpfHash = await hashLocal(`ADPC-CPF-2026:${cleanCpf}`);
+    if (all.some((u) => u.cpf === cleanCpf || u.cpfHash === cpfHash)) {
       throw new Error('Já existe um gestor cadastrado com este CPF.');
     }
-    if (user.role === 'master' && all.some((u) => u.role === 'master' && u.id !== user.id)) {
-      throw new Error('Só é permitido 1 usuário Master Developer.');
-    }
-    if (user.role === 'presidente' && all.some((u) => u.role === 'presidente' && u.id !== user.id)) {
+    if (role === 'presidente' && all.some((u) => u.role === 'presidente')) {
       throw new Error('Só é permitido 1 usuário com perfil Presidente.');
     }
+    const passwordHash = await hashLocal(`ADPC-AUTH-2026:${cleanCpf}:${password}`);
     const record = {
-      id: user.id || `USR-${Date.now()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`,
-      name: String(user.name || '').trim().slice(0, 100),
+      id: `USR-${Date.now()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`,
+      name: String(name || '').trim().slice(0, 100),
       cpf: cleanCpf,
-      cpfHash: user.cpfHash || existing?.cpfHash || '',
+      cpfHash,
       cpfMasked: cleanCpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.***.***-$4'),
-      role: user.role,
-      passwordHash: user.passwordHash,
-      needsPasswordSetup: Boolean(user.needsPasswordSetup),
-      isSeed: Boolean(existing?.isSeed || user.isSeed),
-      createdAt: existing?.createdAt || new Date().toISOString(),
+      role,
+      passwordHash,
+      needsPasswordSetup: false,
+      createdAt: new Date().toISOString(),
     };
     await tx(STORE_USERS, 'readwrite', (s) => s.put(record));
     return record;
   };
 
   const deleteUser = async (id) => {
+    if (await checkServer()) {
+      await apiRequest('user_delete', { method: 'POST', body: { id }, auth: true });
+      return;
+    }
     await tx(STORE_USERS, 'readwrite', (s) => s.delete(id));
   };
 
-  const addAccessLog = async (entry) => {
-    const record = {
-      id: `LOG-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
-      timestamp: new Date().toISOString(),
-      userId: entry.userId || 'N/A',
-      userName: entry.userName || 'Desconhecido',
-      cpf: entry.cpf || '',
-      role: entry.role || '',
-      action: entry.action || 'LOGIN',
-      ip: entry.ip || 'indisponível',
-      userAgent: String(entry.userAgent || navigator.userAgent || '').slice(0, 180),
+  const savePixConfig = async ({ pixKey, bankInfo, qrDataUrl }) => {
+    if (await checkServer()) {
+      const res = await apiRequest('pix_save', {
+        method: 'POST',
+        body: { pixKey, bankInfo, qrDataUrl },
+        auth: true,
+      });
+      return res.pixConfig;
+    }
+    const prev = (await getPublicState()).pixConfig;
+    const nextCfg = {
+      pixKey: pixKey || DEFAULT_PIX_CONFIG.pixKey,
+      bankInfo: bankInfo || DEFAULT_PIX_CONFIG.bankInfo,
+      qrUrl: qrDataUrl || prev.qrUrl || DEFAULT_PIX_CONFIG.qrUrl,
+      qrDataUrl: qrDataUrl || '',
     };
-    await tx(STORE_LOGS, 'readwrite', (s) => s.put(record));
-    return record;
-  };
-
-  const getAllAccessLogs = async () => {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const req = db.transaction(STORE_LOGS, 'readonly').objectStore(STORE_LOGS).getAll();
-      req.onsuccess = () => {
-        const list = req.result || [];
-        list.sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp)));
-        resolve(list);
-      };
-      req.onerror = () => reject(req.error);
-    });
-  };
-
-  const deleteRegistration = async (id) => {
-    await tx(STORE_REGS, 'readwrite', (s) => s.delete(id));
+    localStorage.setItem(PIX_CONFIG_KEY, JSON.stringify(nextCfg));
+    return nextCfg;
   };
 
   const exportBackupJSON = async () => {
-    const [documents, registrations] = await Promise.all([getAllDocs(), getAllRegistrations()]);
+    if (await checkServer()) {
+      const data = await apiRequest('backup_export', { method: 'GET', auth: true });
+      return JSON.stringify(data, null, 2);
+    }
+    const [documents, registrations] = await Promise.all([getAllDocsRaw(), getAllRegsRaw()]);
     return JSON.stringify(
       {
         exportedAt: new Date().toISOString(),
@@ -454,11 +653,13 @@ window.ADPCStorage = (() => {
       throw new Error('Backup excede o tamanho permitido.');
     }
     const parsed = JSON.parse(jsonText);
+    if (await checkServer()) {
+      await apiRequest('backup_import', { method: 'POST', body: parsed, auth: true });
+      return;
+    }
     if (Array.isArray(parsed.documents)) {
       for (const doc of parsed.documents.slice(0, 500)) {
-        if (doc && doc.id && doc.title) {
-          await saveDoc(doc);
-        }
+        if (doc && doc.id && doc.title) await saveDoc(doc);
       }
     }
     if (Array.isArray(parsed.registrations)) {
@@ -471,22 +672,28 @@ window.ADPCStorage = (() => {
   };
 
   return {
+    MAX_USERS,
+    DEFAULT_PIX_CONFIG,
+    checkServer,
+    isServerMode,
+    setAuthToken,
+    getAuthToken,
     isSafeFileUrl,
     isValidCPFDigits,
-    MAX_USERS,
+    getPublicState,
     getAllDocs,
     saveDoc,
     deleteDoc,
-    getAllRegistrations,
-    findDuplicateRegistration,
     saveRegistration,
     deleteRegistration,
     clearRegistrations,
-    getAllUsers,
+    authSetupMaster,
+    authLogin,
+    authLogout,
+    getAdminState,
     saveUser,
     deleteUser,
-    addAccessLog,
-    getAllAccessLogs,
+    savePixConfig,
     exportBackupJSON,
     importBackupJSON,
   };

@@ -837,10 +837,6 @@
     </div>
 
     <div class="modal__body">
-      <div class="notice-box" style="margin-bottom: 1.25rem;">
-        <strong>Salvamento Automático &amp; Privacidade:</strong> Seu preenchimento fica salvo automaticamente enquanto você avança pelas etapas. Ao concluir, a inscrição gera um <strong>protocolo</strong>, fica armazenada no ambiente da ADPC e libera a <strong>Ficha Oficial com Escudo</strong> pronta para imprimir ou salvar em PDF.
-      </div>
-
       <div class="wizard-progress">
         <div class="wizard-progress__meta">
           <span id="wizard-step-label">Etapa 1 de 7 — Informações da Turma</span>
@@ -1366,15 +1362,16 @@
           <button type="button" class="admin-tab" role="tab" aria-selected="true" data-admin-tab="docs">Documentos</button>
           <button type="button" class="admin-tab" role="tab" aria-selected="false" data-admin-tab="regs">Atletas Inscritos</button>
           <button type="button" class="admin-tab" role="tab" aria-selected="false" data-admin-tab="pix">PIX &amp; Conta</button>
-          <button type="button" class="admin-tab" role="tab" aria-selected="false" data-admin-tab="users" id="tab-btn-users" hidden>Usuários (Máx. 10)</button>
+          <button type="button" class="admin-tab" role="tab" aria-selected="false" data-admin-tab="users" id="tab-btn-users" hidden>Usuários (Máx. 5)</button>
           <button type="button" class="admin-tab" role="tab" aria-selected="false" data-admin-tab="logs" id="tab-btn-logs" hidden>Logs de Acesso</button>
           <button type="button" class="admin-tab" role="tab" aria-selected="false" data-admin-tab="backup" id="tab-btn-backup">Backup</button>
         </div>
 
         <!-- Tab 1: Publish & Manage Transparency Docs -->
         <div data-admin-panel="docs">
-          <h4 style="margin-top: 0;">Publicar Novo Documento na Consulta Pública</h4>
+          <h4 style="margin-top: 0;" id="admin-doc-form-title">Publicar Novo Documento na Consulta Pública</h4>
           <form id="admin-doc-form">
+            <input type="hidden" id="edit-doc-id" value="" />
             <div class="form-grid">
               <label class="form-field form-grid--full">
                 Título do documento *
@@ -1407,8 +1404,9 @@
                 <textarea id="new-doc-summary" class="field-textarea" rows="2" placeholder="Descreva o conteúdo do documento para facilitar a consulta pública." required></textarea>
               </label>
             </div>
-            <div style="margin-top: 1rem; display: flex; gap: 0.75rem; align-items: center;">
-              <button type="submit" class="btn btn--primary btn--sm">Armazenar e Publicar na Transparência</button>
+            <div style="margin-top: 1rem; display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center;">
+              <button type="submit" class="btn btn--primary btn--sm" id="admin-doc-submit-btn">Armazenar e Publicar na Transparência</button>
+              <button type="button" class="btn btn--outline-dark btn--sm" id="admin-doc-cancel-btn" hidden>Cancelar Edição</button>
               <span id="admin-doc-status" class="wizard-status" style="margin: 0;"></span>
             </div>
           </form>
@@ -1454,9 +1452,9 @@
           </form>
         </div>
 
-        <!-- Tab 4: Users RBAC (Max 10 — Master & Presidente) -->
+        <!-- Tab 4: Users RBAC (Max 5 — Master & Presidente) -->
         <div data-admin-panel="users" hidden>
-          <h4 style="margin-top: 0;">Gestão de Acessos (<span id="admin-users-count">0</span> / 10 usuários)</h4>
+          <h4 style="margin-top: 0;">Gestão de Acessos (<span id="admin-users-count">0</span> / 5 usuários)</h4>
           <form id="admin-user-form">
             <div class="form-grid">
               <label class="form-field">
@@ -1502,7 +1500,7 @@
         <div data-admin-panel="backup" hidden>
           <h4 style="margin-top: 0;">Backup Completo da Base de Dados</h4>
           <p style="color: var(--ink-secondary); font-size: 0.9rem;">
-            Todos os documentos da transparência e inscrições ficam armazenados no banco persistente <strong>IndexedDB</strong> deste navegador. Exporte um arquivo JSON periodicamente para cópia de segurança ou para migrar os dados para outro computador ou servidor.
+            Todos os documentos da transparência, inscrições e configurações ficam armazenados na base centralizada da ADPC, compartilhada entre todos os gestores autorizados. Exporte um arquivo JSON periodicamente para cópia de segurança.
           </p>
           <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1rem;">
             <button type="button" class="btn btn--primary btn--sm" id="export-backup-btn">Baixar Backup Completo (.json)</button>
@@ -1517,7 +1515,7 @@
     </div>
   </dialog>
 
-  <script src="./js/storage.js?v=3.4" defer></script>
-  <script src="./js/app.js?v=3.4" defer></script>
+  <script src="./js/storage.js?v=4.0" defer></script>
+  <script src="./js/app.js?v=4.0" defer></script>
 </body>
 </html>

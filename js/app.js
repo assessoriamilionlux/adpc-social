@@ -315,16 +315,23 @@
   const kpiRegsCount = document.getElementById('kpi-regs-count');
 
   let cachedDocs = [];
+  let cachedPixConfig = {
+    pixKey: '07.359.564/0001-64',
+    bankInfo: '403 - Cora SCFI · Ag. 0001 · Conta 1558175-7',
+    qrUrl: './assets/qrcode-pix-adpc.jpg',
+  };
 
   const updateTransparencyKPIs = async () => {
     if (!window.ADPCStorage) return;
-    const [docs, regs] = await Promise.all([
-      window.ADPCStorage.getAllDocs(),
-      window.ADPCStorage.getAllRegistrations(),
-    ]);
+    const state = await window.ADPCStorage.getPublicState();
+    const docs = state.documents || [];
     cachedDocs = docs;
-    if (kpiDocsCount) kpiDocsCount.textContent = String(docs.length).padStart(2, '0');
-    if (kpiRegsCount) kpiRegsCount.textContent = String(regs.length).padStart(2, '0');
+    if (state.pixConfig) {
+      cachedPixConfig = { ...cachedPixConfig, ...state.pixConfig };
+      if (typeof renderPixPublic === 'function') renderPixPublic();
+    }
+    if (kpiDocsCount) kpiDocsCount.textContent = String(state.stats?.docsCount ?? docs.length).padStart(2, '0');
+    if (kpiRegsCount) kpiRegsCount.textContent = String(state.stats?.regsCount ?? 0).padStart(2, '0');
     renderPublicDocs();
   };
 
@@ -1120,14 +1127,6 @@
     clearAdminLoginFields();
   });
 
-  const hashCpf = async (cpfDigits) => {
-    const data = new TextEncoder().encode(`ADPC-CPF-2026:${cpfDigits}`);
-    const digest = await crypto.subtle.digest('SHA-256', data);
-    return Array.from(new Uint8Array(digest))
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join('');
-  };
-
   const openMasterSetupBtn = document.getElementById('open-master-setup-btn');
   openMasterSetupBtn?.addEventListener('click', () => {
     if (adminGate) adminGate.hidden = true;
@@ -1138,8 +1137,8 @@
   const openAdminModal = async () => {
     if (adminLoginError) adminLoginError.textContent = '';
     if (adminSetupError) adminSetupError.textContent = '';
-    const users = await window.ADPCStorage.getAllUsers();
-    const hasMaster = users.some((u) => u.role === 'master');
+    const pub = await window.ADPCStorage.getPublicState();
+    const hasMaster = Boolean(pub.hasMaster);
     if (openMasterSetupBtn) openMasterSetupBtn.hidden = hasMaster;
 
     if (currentAdminUser) {
@@ -1148,10 +1147,6 @@
       if (adminWorkspace) adminWorkspace.hidden = false;
       applyRolePermissions();
       await refreshAdminLists();
-    } else if (users.length === 0) {
-      if (adminSetup) adminSetup.hidden = false;
-      if (adminGate) adminGate.hidden = true;
-      if (adminWorkspace) adminWorkspace.hidden = true;
     } else {
       clearAdminLoginFields();
       if (adminSetup) adminSetup.hidden = true;
@@ -1184,23 +1179,10 @@
     }
 
     try {
-      const cpfHash = await hashCpf(cpfDigits);
-      const passwordHash = await hashPassword(cpfDigits, pass);
-      const created = await window.ADPCStorage.saveUser({
+      const created = await window.ADPCStorage.authSetupMaster({
         name,
         cpf: cpfDigits,
-        cpfHash,
-        role: 'master',
-        passwordHash,
-      });
-      const ip = await fetchClientIp();
-      await window.ADPCStorage.addAccessLog({
-        userId: created.id,
-        userName: created.name,
-        cpf: created.cpf,
-        role: created.role,
-        action: 'MASTER_SETUP_E_LOGIN',
-        ip,
+        password: pass,
       });
       currentAdminUser = created;
       adminSetupForm.reset();
@@ -1213,7 +1195,7 @@
     }
   });
 
-  // Restricted Login (CPF + Personal Password)
+  // Restricted Login (CPF + Personal Password — Centralized Server Auth)
   adminLoginForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const now = Date.now();
@@ -1231,97 +1213,34 @@
       return;
     }
 
-    const users = await window.ADPCStorage.getAllUsers();
-    const cpfHash = await hashCpf(cpfDigits);
-    let found = users.find((u) => (u.cpf && u.cpf === cpfDigits) || (u.cpfHash && u.cpfHash === cpfHash));
-    const hash = await hashPassword(cpfDigits, pass);
-
-    if (found && found.needsPasswordSetup) {
-      if (pass.length < 8) {
-        if (adminLoginError) {
-          adminLoginError.textContent = `Primeiro acesso de ${found.name} (${ROLE_LABELS[found.role] || found.role}): defina uma senha particular com no mínimo 8 caracteres e clique em Entrar no Painel.`;
-        }
-        return;
-      }
-      found = await window.ADPCStorage.saveUser({
-        ...found,
-        cpf: cpfDigits,
-        cpfHash,
-        passwordHash: hash,
-        needsPasswordSetup: false,
-      });
+    try {
+      const user = await window.ADPCStorage.authLogin({ cpf: cpfDigits, password: pass });
       adminFailedAttempts = 0;
-      currentAdminUser = found;
-      const ip = await fetchClientIp();
-      await window.ADPCStorage.addAccessLog({
-        userId: found.id,
-        userName: found.name,
-        cpf: found.cpf,
-        role: found.role,
-        action: 'PRIMEIRO_ACESSO_E_LOGIN',
-        ip,
-      });
+      currentAdminUser = user;
       if (adminLoginError) adminLoginError.textContent = '';
       clearAdminLoginFields();
       if (adminGate) adminGate.hidden = true;
       if (adminWorkspace) adminWorkspace.hidden = false;
       applyRolePermissions();
       await refreshAdminLists();
-      return;
-    }
-
-    if (!found || found.passwordHash !== hash) {
-      adminFailedAttempts += 1;
-      const ip = await fetchClientIp();
-      await window.ADPCStorage.addAccessLog({
-        userId: found?.id || 'DESCONHECIDO',
-        userName: found?.name || 'Tentativa inválida',
-        cpf: cpfDigits,
-        role: found?.role || 'N/A',
-        action: 'LOGIN_FALHOU',
-        ip,
-      });
-      if (adminFailedAttempts >= 5) {
-        adminLockUntil = Date.now() + 30000;
-        adminFailedAttempts = 0;
-        if (adminLoginError) adminLoginError.textContent = 'Limite de tentativas excedido. Aguarde 30 segundos.';
-      } else if (adminLoginError) {
-        adminLoginError.textContent = `CPF ou senha incorretos. Tentativa ${adminFailedAttempts} de 5.`;
+    } catch (err) {
+      if (err.status === 401) {
+        adminFailedAttempts += 1;
+        if (adminFailedAttempts >= 5) {
+          adminLockUntil = Date.now() + 30000;
+          adminFailedAttempts = 0;
+          if (adminLoginError) adminLoginError.textContent = 'Limite de tentativas excedido. Aguarde 30 segundos.';
+          return;
+        }
       }
-      return;
+      if (adminLoginError) {
+        adminLoginError.textContent = err.message || 'CPF ou senha incorretos.';
+      }
     }
-
-    adminFailedAttempts = 0;
-    currentAdminUser = found;
-    const ip = await fetchClientIp();
-    await window.ADPCStorage.addAccessLog({
-      userId: found.id,
-      userName: found.name,
-      cpf: found.cpf,
-      role: found.role,
-      action: 'LOGIN_OK',
-      ip,
-    });
-    if (adminLoginError) adminLoginError.textContent = '';
-    clearAdminLoginFields();
-    if (adminGate) adminGate.hidden = true;
-    if (adminWorkspace) adminWorkspace.hidden = false;
-    applyRolePermissions();
-    await refreshAdminLists();
   });
 
   adminLogoutBtn?.addEventListener('click', async () => {
-    if (currentAdminUser) {
-      const ip = await fetchClientIp();
-      await window.ADPCStorage.addAccessLog({
-        userId: currentAdminUser.id,
-        userName: currentAdminUser.name,
-        cpf: currentAdminUser.cpf,
-        role: currentAdminUser.role,
-        action: 'LOGOUT',
-        ip,
-      });
-    }
+    await window.ADPCStorage.authLogout();
     currentAdminUser = null;
     clearAdminLoginFields();
     if (adminLoginError) adminLoginError.textContent = '';
@@ -1329,7 +1248,7 @@
     if (adminGate) adminGate.hidden = false;
   });
 
-  // Add Authorized User (Master / Presidente — Max 10 total)
+  // Add Authorized User (Master / Presidente — Max 5 total)
   adminUserForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!canManageUsers(currentAdminUser)) return;
@@ -1347,18 +1266,7 @@
     }
 
     try {
-      const cpfHash = await hashCpf(cpfDigits);
-      const passwordHash = await hashPassword(cpfDigits, pass);
-      const created = await window.ADPCStorage.saveUser({ name, cpf: cpfDigits, cpfHash, role, passwordHash });
-      const ip = await fetchClientIp();
-      await window.ADPCStorage.addAccessLog({
-        userId: currentAdminUser.id,
-        userName: currentAdminUser.name,
-        cpf: currentAdminUser.cpf,
-        role: currentAdminUser.role,
-        action: `CADASTROU_USUARIO:${created.role}(${created.id})`,
-        ip,
-      });
+      const created = await window.ADPCStorage.saveUser({ name, cpf: cpfDigits, role, password: pass });
       adminUserForm.reset();
       if (adminUserStatus) {
         adminUserStatus.classList.remove('wizard-status--error');
@@ -1391,8 +1299,30 @@
       reader.readAsDataURL(file);
     });
 
+  const editDocIdInput = document.getElementById('edit-doc-id');
+  const adminDocFormTitle = document.getElementById('admin-doc-form-title');
+  const adminDocSubmitBtn = document.getElementById('admin-doc-submit-btn');
+  const adminDocCancelBtn = document.getElementById('admin-doc-cancel-btn');
+
+  const resetDocFormMode = () => {
+    if (adminDocForm) adminDocForm.reset();
+    if (editDocIdInput) editDocIdInput.value = '';
+    const yr = document.getElementById('new-doc-year');
+    if (yr) yr.value = String(new Date().getFullYear());
+    if (adminDocFormTitle) adminDocFormTitle.textContent = 'Publicar Novo Documento na Consulta Pública';
+    if (adminDocSubmitBtn) adminDocSubmitBtn.textContent = 'Armazenar e Publicar na Transparência';
+    if (adminDocCancelBtn) adminDocCancelBtn.hidden = true;
+  };
+
+  adminDocCancelBtn?.addEventListener('click', () => {
+    resetDocFormMode();
+    if (adminDocStatus) adminDocStatus.textContent = '';
+  });
+
   adminDocForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (!canEditDocs(currentAdminUser)) return;
+    const editId = editDocIdInput?.value.trim() || '';
     const title = document.getElementById('new-doc-title')?.value.trim();
     const category = document.getElementById('new-doc-cat')?.value;
     const year = document.getElementById('new-doc-year')?.value;
@@ -1409,47 +1339,80 @@
       return;
     }
 
-    let fileDataUrl = '';
-    let fileName = '';
-    let fileType = '';
-    if (file) {
-      fileDataUrl = await readFileAsDataUrl(file);
-      fileName = file.name;
-      fileType = file.type;
-    }
+    if (adminDocSubmitBtn) adminDocSubmitBtn.disabled = true;
+    try {
+      let fileDataUrl = '';
+      let fileName = '';
+      let fileType = '';
+      if (file) {
+        fileDataUrl = await readFileAsDataUrl(file);
+        fileName = file.name;
+        fileType = file.type;
+      }
 
-    await window.ADPCStorage.saveDoc({
-      title,
-      category,
-      year,
-      source,
-      summary,
-      status: 'Publicado',
-      fileDataUrl,
-      fileName,
-      fileType,
-    });
+      await window.ADPCStorage.saveDoc({
+        id: editId || undefined,
+        title,
+        category,
+        year,
+        source,
+        summary,
+        status: editId ? 'Atualizado' : 'Publicado',
+        fileDataUrl,
+        fileName,
+        fileType,
+      });
 
-    adminDocForm.reset();
-    document.getElementById('new-doc-year').value = String(new Date().getFullYear());
-    if (adminDocStatus) {
-      adminDocStatus.classList.remove('wizard-status--error');
-      adminDocStatus.textContent = 'Documento salvo e publicado no Portal da Transparência!';
+      resetDocFormMode();
+      if (adminDocStatus) {
+        adminDocStatus.classList.remove('wizard-status--error');
+        adminDocStatus.textContent = editId
+          ? 'Documento atualizado com sucesso na base da ADPC!'
+          : 'Documento salvo e publicado no Portal da Transparência!';
+      }
+      await updateTransparencyKPIs();
+      await refreshAdminLists();
+    } catch (err) {
+      if (adminDocStatus) {
+        adminDocStatus.classList.add('wizard-status--error');
+        adminDocStatus.textContent = err.message || 'Erro ao salvar documento. Tente novamente.';
+      }
+    } finally {
+      if (adminDocSubmitBtn) adminDocSubmitBtn.disabled = false;
     }
-    await updateTransparencyKPIs();
-    await refreshAdminLists();
   });
 
+  let cachedAdminRegs = [];
+
   const refreshAdminLists = async () => {
-    if (!window.ADPCStorage) return;
-    const [docs, regs, users, logs] = await Promise.all([
-      window.ADPCStorage.getAllDocs(),
-      window.ADPCStorage.getAllRegistrations(),
-      window.ADPCStorage.getAllUsers(),
-      canViewLogs(currentAdminUser) ? window.ADPCStorage.getAllAccessLogs() : Promise.resolve([]),
-    ]);
+    if (!window.ADPCStorage || !currentAdminUser) return;
+    let state;
+    try {
+      state = await window.ADPCStorage.getAdminState();
+    } catch (err) {
+      if (err.status === 401) {
+        currentAdminUser = null;
+        window.ADPCStorage.setAuthToken('');
+        if (adminWorkspace) adminWorkspace.hidden = true;
+        if (adminGate) adminGate.hidden = false;
+        if (adminLoginError) adminLoginError.textContent = err.message || 'Sessão expirada. Faça login novamente.';
+      }
+      return;
+    }
+
+    const docs = state.documents || [];
+    const regs = state.registrations || [];
+    const users = state.users || [];
+    const logs = state.logs || [];
+    cachedAdminRegs = regs;
+
+    if (state.pixConfig) {
+      cachedPixConfig = { ...cachedPixConfig, ...state.pixConfig };
+      renderPixPublic();
+    }
 
     const allowDel = canDeleteRecords(currentAdminUser);
+    const allowEdit = canEditDocs(currentAdminUser);
 
     if (adminDocsCount) adminDocsCount.textContent = String(docs.length);
     if (adminDocsList) {
@@ -1461,17 +1424,60 @@
               <strong>${escapeHtml(d.title)}</strong><br />
               <small>${escapeHtml(d.category)} · ${escapeHtml(d.year)} · ${escapeHtml(d.fileName || 'Registro textual')}</small>
             </div>
-            ${allowDel ? `<button type="button" class="btn btn--outline-dark btn--sm" data-del-doc="${escapeHtml(d.id)}">Excluir</button>` : ''}
+            <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+              ${allowEdit ? `<button type="button" class="btn btn--primary btn--sm" data-edit-doc="${escapeHtml(d.id)}">Editar</button>` : ''}
+              ${allowDel ? `<button type="button" class="btn btn--outline-dark btn--sm" data-del-doc="${escapeHtml(d.id)}">Excluir</button>` : ''}
+            </div>
           </div>`
         )
         .join('');
 
+      adminDocsList.querySelectorAll('[data-edit-doc]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const doc = docs.find((x) => x.id === btn.getAttribute('data-edit-doc'));
+          if (!doc) return;
+          if (editDocIdInput) editDocIdInput.value = doc.id;
+          const tEl = document.getElementById('new-doc-title');
+          const cEl = document.getElementById('new-doc-cat');
+          const yEl = document.getElementById('new-doc-year');
+          const sEl = document.getElementById('new-doc-source');
+          const sumEl = document.getElementById('new-doc-summary');
+          if (tEl) tEl.value = doc.title || '';
+          if (cEl) cEl.value = doc.category || 'Documentos institucionais';
+          if (yEl) yEl.value = String(doc.year || new Date().getFullYear());
+          if (sEl) sEl.value = doc.source || '';
+          if (sumEl) sumEl.value = doc.summary || '';
+          if (adminDocFormTitle) adminDocFormTitle.textContent = `Editando Documento: ${doc.title}`;
+          if (adminDocSubmitBtn) adminDocSubmitBtn.textContent = 'Salvar Alterações';
+          if (adminDocCancelBtn) adminDocCancelBtn.hidden = false;
+          if (adminDocStatus) {
+            adminDocStatus.classList.remove('wizard-status--error');
+            adminDocStatus.textContent = 'Altere os campos desejados ou anexe um novo arquivo para substituir o atual.';
+          }
+          adminDocForm?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        });
+      });
+
       adminDocsList.querySelectorAll('[data-del-doc]').forEach((btn) => {
         btn.addEventListener('click', async () => {
           if (!confirm('Deseja remover este documento do Portal da Transparência?')) return;
-          await window.ADPCStorage.deleteDoc(btn.getAttribute('data-del-doc'));
-          await updateTransparencyKPIs();
-          await refreshAdminLists();
+          try {
+            await window.ADPCStorage.deleteDoc(btn.getAttribute('data-del-doc'));
+            if (editDocIdInput?.value === btn.getAttribute('data-del-doc')) {
+              resetDocFormMode();
+            }
+            if (adminDocStatus) {
+              adminDocStatus.classList.remove('wizard-status--error');
+              adminDocStatus.textContent = 'Documento excluído permanentemente da base da ADPC.';
+            }
+            await updateTransparencyKPIs();
+            await refreshAdminLists();
+          } catch (err) {
+            if (adminDocStatus) {
+              adminDocStatus.classList.add('wizard-status--error');
+              adminDocStatus.textContent = err.message || 'Erro ao excluir documento.';
+            }
+          }
         });
       });
     }
@@ -1502,9 +1508,16 @@
       adminUsersList.querySelectorAll('[data-del-user]').forEach((btn) => {
         btn.addEventListener('click', async () => {
           if (!confirm('Deseja revogar o acesso deste usuário?')) return;
-          const targetId = btn.getAttribute('data-del-user');
-          await window.ADPCStorage.deleteUser(targetId);
-          await refreshAdminLists();
+          try {
+            const targetId = btn.getAttribute('data-del-user');
+            await window.ADPCStorage.deleteUser(targetId);
+            await refreshAdminLists();
+          } catch (err) {
+            if (adminUserStatus) {
+              adminUserStatus.classList.add('wizard-status--error');
+              adminUserStatus.textContent = err.message || 'Erro ao revogar usuário.';
+            }
+          }
         });
       });
     }
@@ -1525,6 +1538,7 @@
         : `<div class="notice-box">Nenhum log registrado ainda.</div>`;
     }
 
+    const tok = window.ADPCStorage.getAuthToken();
     if (adminRegsCount) adminRegsCount.textContent = String(regs.length);
     if (adminRegsList) {
       if (regs.length === 0) {
@@ -1534,10 +1548,17 @@
           .map((r) => {
             const anexosHtml = Array.isArray(r.anexos) && r.anexos.length
               ? `<div class="admin-files">${r.anexos
-                  .filter((a) => window.ADPCStorage?.isSafeFileUrl(a.dataUrl))
+                  .map((a) => {
+                    let href = a.fileUrl || a.dataUrl || '';
+                    if (href.startsWith('./api/index.php?action=file&scope=private') && tok) {
+                      href += `&token=${encodeURIComponent(tok)}`;
+                    }
+                    return { ...a, href };
+                  })
+                  .filter((a) => window.ADPCStorage?.isSafeFileUrl(a.href))
                   .map(
                     (a) =>
-                      `<a class="admin-file-chip" href="${escapeHtml(a.dataUrl)}" download="${escapeHtml(a.fileName || 'documento')}" target="_blank" rel="noopener noreferrer">${escapeHtml(a.label)} ↓</a>`
+                      `<a class="admin-file-chip" href="${escapeHtml(a.href)}" download="${escapeHtml(a.fileName || 'documento')}" target="_blank" rel="noopener noreferrer">${escapeHtml(a.label)} ↓</a>`
                   )
                   .join('')}</div>`
               : '';
@@ -1551,7 +1572,7 @@
               </div>
               <div style="display: flex; gap: 0.4rem;">
                 <button type="button" class="btn btn--primary btn--sm" data-print-reg="${escapeHtml(r.id)}">Imprimir Ficha</button>
-                <button type="button" class="btn btn--outline-dark btn--sm" data-del-reg="${escapeHtml(r.id)}">Excluir</button>
+                ${allowDel ? `<button type="button" class="btn btn--outline-dark btn--sm" data-del-reg="${escapeHtml(r.id)}">Excluir</button>` : ''}
               </div>
             </div>`;
           })
@@ -1577,14 +1598,14 @@
   };
 
   document.getElementById('clear-all-regs-btn')?.addEventListener('click', async () => {
-    if (!confirm('Deseja apagar TODAS as inscrições armazenadas nesta base local?')) return;
+    if (!confirm('Deseja apagar TODAS as inscrições armazenadas na base da ADPC?')) return;
     await window.ADPCStorage.clearRegistrations();
     await updateTransparencyKPIs();
     await refreshAdminLists();
   });
 
   exportRegsCsvBtn?.addEventListener('click', async () => {
-    const regs = await window.ADPCStorage.getAllRegistrations();
+    const regs = cachedAdminRegs;
     if (!regs.length) {
       alert('Ainda não há inscrições armazenadas para exportar.');
       return;
@@ -1649,9 +1670,8 @@
   });
 
   /* ------------------------------------------------------------------------
-     10. PIX & Bank Support Area (Default CNPJ Key + Admin Config)
+     10. PIX & Bank Support Area (Centralized Server Config + Default Cora SCFI)
      ------------------------------------------------------------------------ */
-  const PIX_CONFIG_KEY = 'adpc_pix_support_v1';
   const DEFAULT_BANK_INFO = '403 - Cora SCFI · Ag. 0001 · Conta 1558175-7';
   const DEFAULT_PIX_QR = './assets/qrcode-pix-adpc.jpg';
   const publicPixKey = document.getElementById('public-pix-key');
@@ -1667,18 +1687,11 @@
   const adminPixForm = document.getElementById('admin-pix-form');
   const adminPixStatus = document.getElementById('admin-pix-status');
 
-  const getPixConfig = () => {
-    try {
-      const parsed = JSON.parse(localStorage.getItem(PIX_CONFIG_KEY) || '{}');
-      return {
-        pixKey: parsed.pixKey || DEFAULT_PIX_CNPJ,
-        bankInfo: parsed.bankInfo || DEFAULT_BANK_INFO,
-        qrDataUrl: parsed.qrDataUrl || '',
-      };
-    } catch {
-      return { pixKey: DEFAULT_PIX_CNPJ, bankInfo: DEFAULT_BANK_INFO, qrDataUrl: '' };
-    }
-  };
+  const getPixConfig = () => ({
+    pixKey: cachedPixConfig.pixKey || DEFAULT_PIX_CNPJ,
+    bankInfo: cachedPixConfig.bankInfo || DEFAULT_BANK_INFO,
+    qrUrl: cachedPixConfig.qrUrl || cachedPixConfig.qrDataUrl || DEFAULT_PIX_QR,
+  });
 
   const renderPixPublic = () => {
     const cfg = getPixConfig();
@@ -1688,8 +1701,7 @@
     if (modalPixKey) modalPixKey.textContent = cfg.pixKey;
     if (modalBankInfo) modalBankInfo.textContent = bankText;
 
-    const hasCustomQr = Boolean(cfg.qrDataUrl && /^data:image\/(png|jpeg|webp);base64,/i.test(cfg.qrDataUrl));
-    const qrSrc = hasCustomQr ? cfg.qrDataUrl : DEFAULT_PIX_QR;
+    const qrSrc = window.ADPCStorage?.isSafeFileUrl(cfg.qrUrl) ? cfg.qrUrl : DEFAULT_PIX_QR;
     if (publicPixQr) {
       publicPixQr.innerHTML = `<img src="${escapeHtml(qrSrc)}" alt="QR Code PIX oficial da ADPC — CNPJ ${escapeHtml(cfg.pixKey)}" loading="lazy" decoding="async" />`;
     }
@@ -1717,9 +1729,8 @@
   adminPixForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!canEditPix(currentAdminUser)) return;
-    const prev = getPixConfig();
     const qrFile = document.getElementById('cfg-pix-qr')?.files?.[0];
-    let qrDataUrl = prev.qrDataUrl || '';
+    let qrDataUrl = '';
     if (qrFile) {
       if (qrFile.size > 5 * 1024 * 1024) {
         if (adminPixStatus) {
@@ -1730,16 +1741,23 @@
       }
       qrDataUrl = await readFileAsDataUrl(qrFile);
     }
-    const nextCfg = {
-      pixKey: (document.getElementById('cfg-pix-key')?.value || '').trim() || DEFAULT_PIX_CNPJ,
-      bankInfo: (document.getElementById('cfg-bank-info')?.value || '').trim(),
-      qrDataUrl,
-    };
-    localStorage.setItem(PIX_CONFIG_KEY, JSON.stringify(nextCfg));
-    renderPixPublic();
-    if (adminPixStatus) {
-      adminPixStatus.classList.remove('wizard-status--error');
-      adminPixStatus.textContent = 'Dados de PIX e conta salvos!';
+    try {
+      const saved = await window.ADPCStorage.savePixConfig({
+        pixKey: (document.getElementById('cfg-pix-key')?.value || '').trim() || DEFAULT_PIX_CNPJ,
+        bankInfo: (document.getElementById('cfg-bank-info')?.value || '').trim() || DEFAULT_BANK_INFO,
+        qrDataUrl,
+      });
+      cachedPixConfig = { ...cachedPixConfig, ...saved };
+      renderPixPublic();
+      if (adminPixStatus) {
+        adminPixStatus.classList.remove('wizard-status--error');
+        adminPixStatus.textContent = 'Dados de PIX e conta salvos para todos os visitantes!';
+      }
+    } catch (err) {
+      if (adminPixStatus) {
+        adminPixStatus.classList.add('wizard-status--error');
+        adminPixStatus.textContent = err.message || 'Erro ao salvar dados de PIX.';
+      }
     }
   });
 
