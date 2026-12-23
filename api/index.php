@@ -871,6 +871,44 @@ switch ($action) {
         }, true);
         respond(['ok' => true]);
 
+    case 'reg_update':
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') respond(['error' => 'Método não permitido.'], 405);
+        $body = getJsonBody();
+        $id = trim((string)($body['id'] ?? ''));
+        if ($id === '') respond(['error' => 'ID da inscrição inválido.'], 400);
+        $updatedReg = withDb(function (array &$db) use ($body, $id): array {
+            $user = requireAuth($db, ['master', 'presidente', 'secretario']);
+            $idx = -1;
+            foreach ($db['registrations'] as $i => $r) {
+                if (($r['id'] ?? '') === $id) {
+                    $idx = $i;
+                    break;
+                }
+            }
+            if ($idx === -1) respond(['error' => 'Inscrição não encontrada.'], 404);
+            $cur = $db['registrations'][$idx];
+            $allowedFields = ['atleta', 'unidade', 'turma', 'horario', 'escola', 'ano', 'camiseta', 'calcado', 'responsavel', 'tel1'];
+            foreach ($allowedFields as $f) {
+                if (array_key_exists($f, $body)) {
+                    $cur[$f] = substr(trim((string)$body[$f]), 0, 140);
+                }
+            }
+            if (isset($body['modalidades']) && is_array($body['modalidades'])) {
+                $cur['modalidades'] = array_values(array_slice(array_map(fn($v) => substr(trim((string)$v), 0, 60), $body['modalidades']), 0, 10));
+            }
+            $cur['updatedAt'] = gmdate('Y-m-d\TH:i:s.000\Z');
+            $cur['updatedBy'] = $user['name'];
+            $db['registrations'][$idx] = $cur;
+            appendLog($db, [
+                'userId' => $user['id'],
+                'userName' => $user['name'],
+                'role' => $user['role'],
+                'action' => 'ATUALIZOU_INSCRICAO:' . $id,
+            ]);
+            return $cur;
+        }, true);
+        respond(['ok' => true, 'record' => $updatedReg]);
+
     case 'reg_delete':
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') respond(['error' => 'Método não permitido.'], 405);
         $body = getJsonBody();
@@ -980,6 +1018,65 @@ switch ($action) {
             return $newUser;
         }, true);
         respond(['ok' => true, 'user' => sanitizeUserPublic($created)]);
+
+    case 'user_update':
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') respond(['error' => 'Método não permitido.'], 405);
+        $body = getJsonBody();
+        $id = trim((string)($body['id'] ?? ''));
+        if ($id === '') respond(['error' => 'ID do usuário inválido.'], 400);
+        $updatedUser = withDb(function (array &$db) use ($body, $id): array {
+            $actor = requireAuth($db, ['master', 'presidente']);
+            $idx = -1;
+            foreach ($db['users'] as $i => $u) {
+                if (($u['id'] ?? '') === $id) {
+                    $idx = $i;
+                    break;
+                }
+            }
+            if ($idx === -1) respond(['error' => 'Usuário não encontrado.'], 404);
+            $target = $db['users'][$idx];
+            if (($target['role'] ?? '') === 'master') {
+                respond(['error' => 'Não é permitido alterar o perfil Master Developer por esta rota.'], 403);
+            }
+            if ($actor['role'] !== 'master' && ($target['role'] ?? '') === 'presidente') {
+                respond(['error' => 'Apenas o Master Developer pode alterar o perfil Presidente.'], 403);
+            }
+            $name = trim((string)($body['name'] ?? $target['name']));
+            $role = trim((string)($body['role'] ?? $target['role']));
+            $pass = (string)($body['password'] ?? '');
+            if ($name === '') respond(['error' => 'Nome é obrigatório.'], 400);
+            if (!in_array($role, ['presidente', 'secretario', 'tesoureiro', 'fiscal'], true)) {
+                respond(['error' => 'Perfil inválido.'], 400);
+            }
+            if ($actor['role'] !== 'master' && $role === 'presidente') {
+                respond(['error' => 'Apenas o Master Developer pode atribuir o perfil Presidente.'], 403);
+            }
+            if ($role === 'presidente') {
+                foreach ($db['users'] as $u) {
+                    if (($u['role'] ?? '') === 'presidente' && ($u['id'] ?? '') !== $id) {
+                        respond(['error' => 'Só é permitido 1 usuário com perfil Presidente.'], 409);
+                    }
+                }
+            }
+            $target['name'] = substr($name, 0, 100);
+            $target['role'] = $role;
+            if ($pass !== '') {
+                if (strlen($pass) < 8) respond(['error' => 'A nova senha deve ter no mínimo 8 caracteres.'], 400);
+                if (!empty($target['cpf'])) {
+                    $target['passwordHash'] = hashPass($target['cpf'], $pass);
+                    $target['needsPasswordSetup'] = false;
+                }
+            }
+            $db['users'][$idx] = $target;
+            appendLog($db, [
+                'userId' => $actor['id'],
+                'userName' => $actor['name'],
+                'role' => $actor['role'],
+                'action' => 'ATUALIZOU_USUARIO:' . $id,
+            ]);
+            return $target;
+        }, true);
+        respond(['ok' => true, 'user' => sanitizeUserPublic($updatedUser)]);
 
     case 'user_delete':
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') respond(['error' => 'Método não permitido.'], 405);

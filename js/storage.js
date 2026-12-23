@@ -470,6 +470,19 @@ window.ADPCStorage = (() => {
     return { duplicate: false, record };
   };
 
+  const updateRegistration = async (data) => {
+    if (await checkServer()) {
+      const res = await apiRequest('reg_update', { method: 'POST', body: data, auth: true });
+      return res.record;
+    }
+    const all = await getAllRegsRaw();
+    const cur = all.find((r) => r.id === data.id);
+    if (!cur) throw new Error('Inscrição não encontrada.');
+    const updated = { ...cur, ...data, updatedAt: new Date().toISOString() };
+    await tx(STORE_REGS, 'readwrite', (s) => s.put(updated));
+    return updated;
+  };
+
   const deleteRegistration = async (id) => {
     if (await checkServer()) {
       await apiRequest('reg_delete', { method: 'POST', body: { id }, auth: true });
@@ -591,6 +604,27 @@ window.ADPCStorage = (() => {
     return record;
   };
 
+  const updateUser = async ({ id, name, role, password }) => {
+    if (await checkServer()) {
+      const res = await apiRequest('user_update', {
+        method: 'POST',
+        body: { id, name, role, password },
+        auth: true,
+      });
+      return res.user;
+    }
+    const all = await getAllUsersRaw();
+    const cur = all.find((u) => u.id === id);
+    if (!cur) throw new Error('Usuário não encontrado.');
+    const updated = { ...cur, name, role };
+    if (password && password.length >= 8 && cur.cpf) {
+      updated.passwordHash = await hashLocal(`ADPC-AUTH-2026:${cur.cpf}:${password}`);
+      updated.needsPasswordSetup = false;
+    }
+    await tx(STORE_USERS, 'readwrite', (s) => s.put(updated));
+    return updated;
+  };
+
   const deleteUser = async (id) => {
     if (await checkServer()) {
       await apiRequest('user_delete', { method: 'POST', body: { id }, auth: true });
@@ -675,12 +709,14 @@ window.ADPCStorage = (() => {
     saveDoc,
     deleteDoc,
     saveRegistration,
+    updateRegistration,
     deleteRegistration,
     clearRegistrations,
     authLogin,
     authLogout,
     getAdminState,
     saveUser,
+    updateUser,
     deleteUser,
     savePixConfig,
     exportBackupJSON,

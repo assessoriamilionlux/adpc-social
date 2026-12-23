@@ -1091,6 +1091,7 @@
   const canManageUsers = (u) => u && (u.role === 'master' || u.role === 'presidente');
   const canViewLogs = (u) => u && u.role === 'master';
   const canEditDocs = (u) => u && ['master', 'presidente', 'secretario', 'tesoureiro'].includes(u.role);
+  const canEditRegs = (u) => u && ['master', 'presidente', 'secretario'].includes(u.role);
   const canDeleteRecords = (u) => u && (u.role === 'master' || u.role === 'presidente');
   const canEditPix = (u) => u && ['master', 'presidente', 'tesoureiro'].includes(u.role);
 
@@ -1208,10 +1209,37 @@
     if (adminGate) adminGate.hidden = false;
   });
 
-  // Add Authorized User (Master / Presidente — Max 5 total)
+  const editUserIdInput = document.getElementById('edit-user-id');
+  const adminUserSubmitBtn = document.getElementById('admin-user-submit-btn');
+  const adminUserCancelBtn = document.getElementById('admin-user-cancel-btn');
+
+  const resetUserFormMode = () => {
+    if (adminUserForm) adminUserForm.reset();
+    if (editUserIdInput) editUserIdInput.value = '';
+    const cpfEl = document.getElementById('new-user-cpf');
+    const passEl = document.getElementById('new-user-pass');
+    if (cpfEl) {
+      cpfEl.disabled = false;
+      cpfEl.required = true;
+    }
+    if (passEl) {
+      passEl.required = true;
+      passEl.placeholder = '';
+    }
+    if (adminUserSubmitBtn) adminUserSubmitBtn.textContent = 'Cadastrar Usuário Autorizado';
+    if (adminUserCancelBtn) adminUserCancelBtn.hidden = true;
+  };
+
+  adminUserCancelBtn?.addEventListener('click', () => {
+    resetUserFormMode();
+    if (adminUserStatus) adminUserStatus.textContent = '';
+  });
+
+  // Add or Update Authorized User (Master / Presidente — Max 5 total)
   adminUserForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!canManageUsers(currentAdminUser)) return;
+    const editId = editUserIdInput?.value.trim() || '';
     const name = document.getElementById('new-user-name')?.value.trim();
     const cpfDigits = (document.getElementById('new-user-cpf')?.value || '').replace(/\D/g, '');
     const role = document.getElementById('new-user-role')?.value;
@@ -1219,23 +1247,32 @@
 
     if (currentAdminUser.role !== 'master' && (role === 'master' || role === 'presidente')) {
       if (adminUserStatus) {
-        adminUserStatus.textContent = 'Apenas o Master Developer pode cadastrar este perfil.';
+        adminUserStatus.textContent = 'Apenas o Master Developer pode atribuir este perfil.';
         adminUserStatus.classList.add('wizard-status--error');
       }
       return;
     }
 
     try {
-      const created = await window.ADPCStorage.saveUser({ name, cpf: cpfDigits, role, password: pass });
-      adminUserForm.reset();
-      if (adminUserStatus) {
-        adminUserStatus.classList.remove('wizard-status--error');
-        adminUserStatus.textContent = `Usuário ${created.name} (${ROLE_LABELS[created.role]}) cadastrado com sucesso!`;
+      if (editId) {
+        const updated = await window.ADPCStorage.updateUser({ id: editId, name, role, password: pass });
+        resetUserFormMode();
+        if (adminUserStatus) {
+          adminUserStatus.classList.remove('wizard-status--error');
+          adminUserStatus.textContent = `Perfil de ${updated.name} (${ROLE_LABELS[updated.role]}) atualizado com sucesso!`;
+        }
+      } else {
+        const created = await window.ADPCStorage.saveUser({ name, cpf: cpfDigits, role, password: pass });
+        resetUserFormMode();
+        if (adminUserStatus) {
+          adminUserStatus.classList.remove('wizard-status--error');
+          adminUserStatus.textContent = `Usuário ${created.name} (${ROLE_LABELS[created.role]}) cadastrado com sucesso!`;
+        }
       }
       await refreshAdminLists();
     } catch (err) {
       if (adminUserStatus) {
-        adminUserStatus.textContent = err.message || 'Não foi possível cadastrar o usuário.';
+        adminUserStatus.textContent = err.message || 'Não foi possível salvar o usuário.';
         adminUserStatus.classList.add('wizard-status--error');
       }
     }
@@ -1460,10 +1497,43 @@
               <strong>${escapeHtml(u.name)}</strong> <span class="role-badge role-badge--${escapeHtml(u.role)}">${escapeHtml(ROLE_LABELS[u.role] || u.role)}</span><br />
               <small>ID: ${escapeHtml(u.id)} · CPF: ${escapeHtml(maskedCpf)}${escapeHtml(statusNote)}</small>
             </div>
-            ${canRemove ? `<button type="button" class="btn btn--outline-dark btn--sm" data-del-user="${escapeHtml(u.id)}">Revogar</button>` : ''}
+            <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+              ${canRemove ? `<button type="button" class="btn btn--primary btn--sm" data-edit-user="${escapeHtml(u.id)}">Editar</button>` : ''}
+              ${canRemove ? `<button type="button" class="btn btn--outline-dark btn--sm" data-del-user="${escapeHtml(u.id)}">Revogar</button>` : ''}
+            </div>
           </div>`;
         })
         .join('');
+
+      adminUsersList.querySelectorAll('[data-edit-user]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = users.find((x) => x.id === btn.getAttribute('data-edit-user'));
+          if (!target) return;
+          if (editUserIdInput) editUserIdInput.value = target.id;
+          const nEl = document.getElementById('new-user-name');
+          const cEl = document.getElementById('new-user-cpf');
+          const rEl = document.getElementById('new-user-role');
+          const pEl = document.getElementById('new-user-pass');
+          if (nEl) nEl.value = target.name || '';
+          if (cEl) {
+            cEl.value = target.cpfMasked || '***.***.***-**';
+            cEl.disabled = true;
+            cEl.required = false;
+          }
+          if (rEl) rEl.value = target.role || 'secretario';
+          if (pEl) {
+            pEl.value = '';
+            pEl.required = false;
+            pEl.placeholder = 'Deixe em branco para manter a senha atual';
+          }
+          if (adminUserSubmitBtn) adminUserSubmitBtn.textContent = 'Salvar Alterações do Usuário';
+          if (adminUserCancelBtn) adminUserCancelBtn.hidden = false;
+          if (adminUserStatus) {
+            adminUserStatus.classList.remove('wizard-status--error');
+            adminUserStatus.textContent = `Editando ${target.name}. Preencha nova senha apenas se desejar redefini-la.`;
+          }
+        });
+      });
 
       adminUsersList.querySelectorAll('[data-del-user]').forEach((btn) => {
         btn.addEventListener('click', async () => {
@@ -1530,8 +1600,9 @@
                 <small>${escapeHtml(r.unidade || '')}${escapeHtml(modsText)} · CPF: ${escapeHtml(r.cpf || '')} · Resp.: ${escapeHtml(r.responsavel || '')} (${escapeHtml(r.tel1 || '')})</small>
                 ${anexosHtml}
               </div>
-              <div style="display: flex; gap: 0.4rem;">
+              <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
                 <button type="button" class="btn btn--primary btn--sm" data-print-reg="${escapeHtml(r.id)}">Imprimir Ficha</button>
+                ${canEditRegs(currentAdminUser) ? `<button type="button" class="btn btn--outline-dark btn--sm" data-edit-reg="${escapeHtml(r.id)}">Editar</button>` : ''}
                 ${allowDel ? `<button type="button" class="btn btn--outline-dark btn--sm" data-del-reg="${escapeHtml(r.id)}">Excluir</button>` : ''}
               </div>
             </div>`;
@@ -1542,6 +1613,37 @@
           btn.addEventListener('click', () => {
             const found = regs.find((x) => x.id === btn.getAttribute('data-print-reg'));
             if (found) printAthleteSheet(found);
+          });
+        });
+
+        adminRegsList.querySelectorAll('[data-edit-reg]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const found = regs.find((x) => x.id === btn.getAttribute('data-edit-reg'));
+            if (!found) return;
+            const form = document.getElementById('admin-reg-edit-form');
+            const idEl = document.getElementById('edit-reg-id');
+            const titleEl = document.getElementById('edit-reg-title');
+            if (idEl) idEl.value = found.id;
+            if (titleEl) titleEl.textContent = `Editando Ficha · ${found.protocol || ''}`;
+            const map = {
+              'edit-reg-atleta': found.atleta || '',
+              'edit-reg-unidade': found.unidade || 'Estádio Municipal',
+              'edit-reg-escola': found.escola || '',
+              'edit-reg-responsavel': found.responsavel || '',
+              'edit-reg-tel1': found.tel1 || '',
+              'edit-reg-camiseta': found.camiseta || '',
+              'edit-reg-calcado': found.calcado || '',
+            };
+            Object.entries(map).forEach(([k, v]) => {
+              const el = document.getElementById(k);
+              if (el) el.value = v;
+            });
+            const st = document.getElementById('admin-reg-edit-status');
+            if (st) st.textContent = '';
+            if (form) {
+              form.hidden = false;
+              form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
           });
         });
 
@@ -1556,6 +1658,48 @@
       }
     }
   };
+
+  const adminRegEditForm = document.getElementById('admin-reg-edit-form');
+  const editRegCancelBtn = document.getElementById('edit-reg-cancel-btn');
+  const adminRegEditStatus = document.getElementById('admin-reg-edit-status');
+
+  editRegCancelBtn?.addEventListener('click', () => {
+    if (adminRegEditForm) {
+      adminRegEditForm.reset();
+      adminRegEditForm.hidden = true;
+    }
+    if (adminRegEditStatus) adminRegEditStatus.textContent = '';
+  });
+
+  adminRegEditForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!canEditRegs(currentAdminUser)) return;
+    const id = document.getElementById('edit-reg-id')?.value.trim();
+    if (!id) return;
+    try {
+      await window.ADPCStorage.updateRegistration({
+        id,
+        atleta: document.getElementById('edit-reg-atleta')?.value.trim(),
+        unidade: document.getElementById('edit-reg-unidade')?.value,
+        escola: document.getElementById('edit-reg-escola')?.value.trim(),
+        responsavel: document.getElementById('edit-reg-responsavel')?.value.trim(),
+        tel1: document.getElementById('edit-reg-tel1')?.value.trim(),
+        camiseta: document.getElementById('edit-reg-camiseta')?.value.trim(),
+        calcado: document.getElementById('edit-reg-calcado')?.value.trim(),
+      });
+      if (adminRegEditStatus) {
+        adminRegEditStatus.classList.remove('wizard-status--error');
+        adminRegEditStatus.textContent = 'Ficha atualizada na base da ADPC!';
+      }
+      adminRegEditForm.hidden = true;
+      await refreshAdminLists();
+    } catch (err) {
+      if (adminRegEditStatus) {
+        adminRegEditStatus.classList.add('wizard-status--error');
+        adminRegEditStatus.textContent = err.message || 'Erro ao atualizar ficha.';
+      }
+    }
+  });
 
   document.getElementById('clear-all-regs-btn')?.addEventListener('click', async () => {
     if (!confirm('Deseja apagar TODAS as inscrições armazenadas na base da ADPC?')) return;

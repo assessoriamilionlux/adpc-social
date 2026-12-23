@@ -1401,6 +1401,51 @@
               <button type="button" class="btn btn--outline-dark btn--sm" id="clear-all-regs-btn">Limpar Todos</button>
             </div>
           </div>
+
+          <form id="admin-reg-edit-form" hidden style="margin-bottom: 1.25rem; padding: 1rem; border-radius: var(--radius-sm); background: var(--surface-subtle); border: 1px solid var(--border-light);">
+            <input type="hidden" id="edit-reg-id" value="" />
+            <h5 style="margin: 0 0 0.75rem;" id="edit-reg-title">Editar Inscrição</h5>
+            <div class="form-grid">
+              <label class="form-field form-grid--full">
+                Nome do atleta *
+                <input type="text" id="edit-reg-atleta" class="field-input" required />
+              </label>
+              <label class="form-field">
+                Unidade
+                <select id="edit-reg-unidade" class="field-select">
+                  <option value="Estádio Municipal">Estádio Municipal</option>
+                  <option value="Ginásio Municipal">Ginásio Municipal</option>
+                  <option value="Estádio e Ginásio Municipal">Estádio e Ginásio Municipal</option>
+                </select>
+              </label>
+              <label class="form-field">
+                Escola
+                <input type="text" id="edit-reg-escola" class="field-input" />
+              </label>
+              <label class="form-field">
+                Responsável legal
+                <input type="text" id="edit-reg-responsavel" class="field-input" />
+              </label>
+              <label class="form-field">
+                Telefone / WhatsApp
+                <input type="text" id="edit-reg-tel1" class="field-input" data-mask="phone" maxlength="15" />
+              </label>
+              <label class="form-field">
+                Camiseta
+                <input type="text" id="edit-reg-camiseta" class="field-input" />
+              </label>
+              <label class="form-field">
+                Calçado
+                <input type="text" id="edit-reg-calcado" class="field-input" />
+              </label>
+            </div>
+            <div style="margin-top: 0.85rem; display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center;">
+              <button type="submit" class="btn btn--primary btn--sm">Salvar Alterações da Ficha</button>
+              <button type="button" class="btn btn--outline-dark btn--sm" id="edit-reg-cancel-btn">Cancelar</button>
+              <span id="admin-reg-edit-status" class="wizard-status" style="margin: 0;"></span>
+            </div>
+          </form>
+
           <div class="admin-list" id="admin-regs-list"></div>
         </div>
 
@@ -1433,6 +1478,7 @@
         <div data-admin-panel="users" hidden>
           <h4 style="margin-top: 0;">Gestão de Acessos (<span id="admin-users-count">0</span> / 5 usuários)</h4>
           <form id="admin-user-form">
+            <input type="hidden" id="edit-user-id" value="" />
             <div class="form-grid">
               <label class="form-field">
                 Nome completo *
@@ -1456,8 +1502,9 @@
                 <input type="password" id="new-user-pass" class="field-input" minlength="8" autocomplete="new-password" required />
               </label>
             </div>
-            <div style="margin-top: 1rem; display: flex; gap: 0.75rem; align-items: center;">
-              <button type="submit" class="btn btn--primary btn--sm">Cadastrar Usuário Autorizado</button>
+            <div style="margin-top: 1rem; display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center;">
+              <button type="submit" class="btn btn--primary btn--sm" id="admin-user-submit-btn">Cadastrar Usuário Autorizado</button>
+              <button type="button" class="btn btn--outline-dark btn--sm" id="admin-user-cancel-btn" hidden>Cancelar Edição</button>
               <span id="admin-user-status" class="wizard-status" style="margin: 0;"></span>
             </div>
           </form>
@@ -1492,7 +1539,7 @@
     </div>
   </dialog>
 
-  <script src="./js/storage.js?v=4.2" defer></script>
-  <script src="./js/app.js?v=4.2" defer></script>
+  <script src="./js/storage.js?v=4.3" defer></script>
+  <script src="./js/app.js?v=4.3" defer></script>
 </body>
 </html>
