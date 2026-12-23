@@ -1813,6 +1813,23 @@ main {
   font-size: 0.8125rem;
 }
 
+.footer-milionlux {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 0.8125rem;
+  line-height: 1.2;
+}
+
+.footer-milionlux__logo {
+  height: 26px;
+  width: auto;
+  display: block;
+  object-fit: contain;
+}
+
 /* ==========================================================================
    Accessible Modals (<dialog>) & 7-Step Athlete Registration Wizard
    ========================================================================== */
