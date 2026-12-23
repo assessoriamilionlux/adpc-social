@@ -6,7 +6,10 @@
 window.ADPCStorage = (() => {
   'use strict';
 
-  const API_BASE = './api/index.php';
+  const API_BASE =
+    window.location.hostname === 'adpc.social' || window.location.hostname === 'www.adpc.social'
+      ? './api/index.php'
+      : 'https://adpc.social/api/index.php';
   const DB_NAME = 'adpc_portal_db';
   const DB_VERSION = 7;
   const STORE_DOCS = 'documents';
@@ -191,6 +194,18 @@ window.ADPCStorage = (() => {
 
   const SEED_USERS = [
     {
+      id: 'USR-MASTER-DANIEL',
+      name: 'Daniél Santtos',
+      cpf: '',
+      cpfHash: 'fb14c683fdf53f4654ac225c6e9fceb691500587892ab1daeccf38b86168c7ea',
+      cpfMasked: '***.***.***-21',
+      role: 'master',
+      passwordHash: null,
+      needsPasswordSetup: true,
+      isSeed: true,
+      createdAt: '2026-12-22T00:00:00.000Z',
+    },
+    {
       id: 'USR-PRES-DJALMA',
       name: 'Djalma Santos de Castro',
       cpf: '',
@@ -267,7 +282,7 @@ window.ADPCStorage = (() => {
     if (/^\.\/assets\/(docs\/)?[a-zA-Z0-9._-]+\.(pdf|png|jpg|jpeg|webp|csv|xlsx)$/i.test(trimmed)) {
       return true;
     }
-    if (/^\.\/api\/index\.php\?action=file&scope=(public|private)&name=[a-zA-Z0-9._%-]+(&token=[a-f0-9]+)?$/i.test(trimmed)) {
+    if (/^(https:\/\/adpc\.social\/|\.?\/)api\/index\.php\?action=file&scope=(public|private)&name=[a-zA-Z0-9._%-]+(&token=[a-f0-9]+)?$/i.test(trimmed)) {
       return true;
     }
     if (trimmed.startsWith('data:')) {
@@ -307,7 +322,8 @@ window.ADPCStorage = (() => {
     const byId = new Map(existing.map((d) => [d.id, d]));
     for (const doc of SEED_DOCS) {
       if (deleted.has(doc.id)) continue;
-      if (!byId.has(doc.id)) {
+      const cur = byId.get(doc.id);
+      if (!cur || (cur.isSeed && (!cur.fileUrl || cur.title.includes('1740/2006') || cur.title.includes('30/2005')))) {
         await tx(STORE_DOCS, 'readwrite', (s) => s.put(doc));
       }
     }
@@ -334,8 +350,8 @@ window.ADPCStorage = (() => {
   const ensureSeedUsersLocal = async () => {
     const existing = await getAllUsersRaw();
     for (const seed of SEED_USERS) {
-      const hasPres = existing.some((u) => u.id === seed.id || u.role === 'presidente');
-      if (!hasPres) {
+      const hasSameRole = existing.some((u) => u.id === seed.id || u.role === seed.role);
+      if (!hasSameRole) {
         await tx(STORE_USERS, 'readwrite', (s) => s.put(seed));
       }
     }
@@ -468,35 +484,6 @@ window.ADPCStorage = (() => {
       return;
     }
     await tx(STORE_REGS, 'readwrite', (s) => s.clear());
-  };
-
-  const authSetupMaster = async ({ name, cpf, password }) => {
-    if (await checkServer()) {
-      const res = await apiRequest('auth_setup_master', {
-        method: 'POST',
-        body: { name, cpf, password },
-      });
-      setAuthToken(res.token);
-      return res.user;
-    }
-    const cleanCpf = String(cpf || '').replace(/\D/g, '');
-    if (!isValidCPFDigits(cleanCpf)) throw new Error('CPF inválido.');
-    if (password.length < 8) throw new Error('A senha deve ter pelo menos 8 caracteres.');
-    const cpfHash = await hashLocal(`ADPC-CPF-2026:${cleanCpf}`);
-    const passwordHash = await hashLocal(`ADPC-AUTH-2026:${cleanCpf}:${password}`);
-    const record = {
-      id: `USR-MASTER-${Date.now()}`,
-      name: String(name || '').trim().slice(0, 100),
-      cpf: cleanCpf,
-      cpfHash,
-      cpfMasked: cleanCpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.***.***-$4'),
-      role: 'master',
-      passwordHash,
-      needsPasswordSetup: false,
-      createdAt: new Date().toISOString(),
-    };
-    await tx(STORE_USERS, 'readwrite', (s) => s.put(record));
-    return record;
   };
 
   const authLogin = async ({ cpf, password }) => {
@@ -690,7 +677,6 @@ window.ADPCStorage = (() => {
     saveRegistration,
     deleteRegistration,
     clearRegistrations,
-    authSetupMaster,
     authLogin,
     authLogout,
     getAdminState,

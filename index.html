@@ -1297,34 +1297,7 @@
       </div>
     </div>
     <div class="modal__body">
-      <!-- Setup First Master Account (only shown when 0 users exist) -->
-      <div id="admin-setup" hidden>
-        <div class="notice-box" style="margin-bottom: 1.25rem;">
-          <strong>Configuração Inicial do Gestor Master:</strong> Nenhum usuário administrativo foi configurado neste ambiente ainda. Cadastre agora o perfil <strong>Master Developer</strong> com CPF válido e senha particular.
-        </div>
-        <form id="admin-setup-form">
-          <div class="form-grid">
-            <label class="form-field form-grid--full">
-              Nome completo do Master Developer *
-              <input type="text" id="setup-master-name" class="field-input" required />
-            </label>
-            <label class="form-field">
-              CPF do Master *
-              <input type="text" id="setup-master-cpf" class="field-input" data-mask="cpf" maxlength="14" placeholder="000.000.000-00" required />
-            </label>
-            <label class="form-field">
-              Senha particular (mín. 8 caracteres) *
-              <input type="password" id="setup-master-pass" class="field-input" minlength="8" autocomplete="new-password" required />
-            </label>
-          </div>
-          <div style="margin-top: 1rem;">
-            <button type="submit" class="btn btn--primary">Criar Conta Master e Acessar →</button>
-          </div>
-          <p id="admin-setup-error" class="wizard-status wizard-status--error" role="alert"></p>
-        </form>
-      </div>
-
-      <!-- Restricted Login Gate (CPF + Personal Password, ZERO exposed PIN) -->
+      <!-- Restricted Login Gate (CPF + Personal Password, ZERO exposed PIN or Setup) -->
       <div id="admin-gate">
         <div class="notice-box" style="margin-bottom: 1.25rem;">
           Acesso restrito a gestores autorizados da ADPC.
@@ -1340,9 +1313,8 @@
               <input type="password" id="admin-pass-input" class="field-input" placeholder="Digite sua senha" autocomplete="current-password" required />
             </label>
           </div>
-          <div style="margin-top: 1rem; display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between;">
+          <div style="margin-top: 1rem;">
             <button type="submit" class="btn btn--primary">Entrar no Painel →</button>
-            <button type="button" class="btn btn--outline-dark btn--sm" id="open-master-setup-btn" hidden>Configurar Master Developer</button>
           </div>
         </form>
         <p id="admin-login-error" class="wizard-status wizard-status--error" role="alert"></p>
@@ -1515,7 +1487,7 @@
     </div>
   </dialog>
 
-  <script src="./js/storage.js?v=4.1" defer></script>
-  <script src="./js/app.js?v=4.1" defer></script>
+  <script src="./js/storage.js?v=4.2" defer></script>
+  <script src="./js/app.js?v=4.2" defer></script>
 </body>
 </html>

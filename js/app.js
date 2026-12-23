@@ -360,7 +360,14 @@
 
     docsList.innerHTML = filtered
       .map((d) => {
-        const rawHref = d.fileDataUrl || d.fileUrl || '';
+        let rawHref = d.fileDataUrl || d.fileUrl || '';
+        if (
+          rawHref.startsWith('./api/index.php') &&
+          window.location.hostname !== 'adpc.social' &&
+          window.location.hostname !== 'www.adpc.social'
+        ) {
+          rawHref = `https://adpc.social/${rawHref.slice(2)}`;
+        }
         const href = window.ADPCStorage?.isSafeFileUrl(rawHref) ? rawHref : '';
         const actionBtn = href
           ? `<a class="btn btn--outline-dark btn--sm" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" download="${escapeHtml(d.fileName || 'documento-adpc.pdf')}">Abrir / Baixar PDF</a>`
@@ -1127,29 +1134,16 @@
     clearAdminLoginFields();
   });
 
-  const openMasterSetupBtn = document.getElementById('open-master-setup-btn');
-  openMasterSetupBtn?.addEventListener('click', () => {
-    if (adminGate) adminGate.hidden = true;
-    if (adminSetup) adminSetup.hidden = false;
-    if (adminSetupError) adminSetupError.textContent = '';
-  });
-
   const openAdminModal = async () => {
     if (adminLoginError) adminLoginError.textContent = '';
-    if (adminSetupError) adminSetupError.textContent = '';
-    const pub = await window.ADPCStorage.getPublicState();
-    const hasMaster = Boolean(pub.hasMaster);
-    if (openMasterSetupBtn) openMasterSetupBtn.hidden = hasMaster;
 
     if (currentAdminUser) {
-      if (adminSetup) adminSetup.hidden = true;
       if (adminGate) adminGate.hidden = true;
       if (adminWorkspace) adminWorkspace.hidden = false;
       applyRolePermissions();
       await refreshAdminLists();
     } else {
       clearAdminLoginFields();
-      if (adminSetup) adminSetup.hidden = true;
       if (adminGate) adminGate.hidden = false;
       if (adminWorkspace) adminWorkspace.hidden = true;
     }
@@ -1159,40 +1153,6 @@
   document.getElementById('open-admin-btn')?.addEventListener('click', openAdminModal);
   document.querySelectorAll('[data-open-admin]').forEach((btn) => {
     btn.addEventListener('click', openAdminModal);
-  });
-
-  // First-time Master Developer setup (zero exposed default password)
-  adminSetupForm?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const name = document.getElementById('setup-master-name')?.value.trim();
-    const cpfRaw = document.getElementById('setup-master-cpf')?.value.trim();
-    const pass = document.getElementById('setup-master-pass')?.value || '';
-    const cpfDigits = cpfRaw.replace(/\D/g, '');
-
-    if (!isValidCPF(cpfDigits)) {
-      if (adminSetupError) adminSetupError.textContent = 'Informe um CPF válido para o Master Developer.';
-      return;
-    }
-    if (pass.length < 8) {
-      if (adminSetupError) adminSetupError.textContent = 'A senha deve ter pelo menos 8 caracteres.';
-      return;
-    }
-
-    try {
-      const created = await window.ADPCStorage.authSetupMaster({
-        name,
-        cpf: cpfDigits,
-        password: pass,
-      });
-      currentAdminUser = created;
-      adminSetupForm.reset();
-      if (adminSetup) adminSetup.hidden = true;
-      if (adminWorkspace) adminWorkspace.hidden = false;
-      applyRolePermissions();
-      await refreshAdminLists();
-    } catch (err) {
-      if (adminSetupError) adminSetupError.textContent = err.message || 'Erro ao configurar conta Master.';
-    }
   });
 
   // Restricted Login (CPF + Personal Password — Centralized Server Auth)

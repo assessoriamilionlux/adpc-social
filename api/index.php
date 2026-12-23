@@ -12,6 +12,23 @@ header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('X-Content-Type-Options: nosniff');
 
+$allowedOrigins = [
+    'https://adpc.social',
+    'https://www.adpc.social',
+    'https://adpc-social.vercel.app',
+];
+$origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+if (in_array($origin, $allowedOrigins, true)) {
+    header('Access-Control-Allow-Origin: ' . $origin);
+    header('Vary: Origin');
+    header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
+    header('Access-Control-Allow-Headers: Content-Type, Authorization, X-ADPC-Token');
+}
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
+    http_response_code(204);
+    exit;
+}
+
 const MAX_USERS = 5;
 const SESSION_TTL_SECONDS = 43200; // 12 hours
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -234,6 +251,18 @@ function defaultSeedDocs(): array {
 function defaultSeedUsers(): array {
     return [
         [
+            'id' => 'USR-MASTER-DANIEL',
+            'name' => 'Daniél Santtos',
+            'cpf' => '',
+            'cpfHash' => 'fb14c683fdf53f4654ac225c6e9fceb691500587892ab1daeccf38b86168c7ea',
+            'cpfMasked' => '***.***.***-21',
+            'role' => 'master',
+            'passwordHash' => null,
+            'needsPasswordSetup' => true,
+            'isSeed' => true,
+            'createdAt' => '2026-12-22T00:00:00.000Z',
+        ],
+        [
             'id' => 'USR-PRES-DJALMA',
             'name' => 'Djalma Santos de Castro',
             'cpf' => '',
@@ -301,16 +330,22 @@ function withDb(callable $fn, bool $write = false) {
                 $changed = true;
             }
         }
-        // Ensure Djalma seed user exists if no presidente exists yet
+        // Ensure Master Developer (Daniél Santtos) and Presidente (Djalma) seed users exist
+        $hasMaster = false;
         $hasPres = false;
         foreach ($db['users'] as $u) {
+            if (($u['role'] ?? '') === 'master' || ($u['id'] ?? '') === 'USR-MASTER-DANIEL') {
+                $hasMaster = true;
+            }
             if (($u['role'] ?? '') === 'presidente' || ($u['id'] ?? '') === 'USR-PRES-DJALMA') {
                 $hasPres = true;
-                break;
             }
         }
-        if (!$hasPres) {
-            foreach (defaultSeedUsers() as $su) {
+        foreach (defaultSeedUsers() as $su) {
+            if ($su['role'] === 'master' && !$hasMaster) {
+                array_unshift($db['users'], $su);
+                $changed = true;
+            } elseif ($su['role'] === 'presidente' && !$hasPres) {
                 $db['users'][] = $su;
                 $changed = true;
             }
@@ -538,17 +573,9 @@ switch ($action) {
 
     case 'public_state':
         $data = withDb(function (array $db): array {
-            $hasMaster = false;
-            foreach ($db['users'] as $u) {
-                if (($u['role'] ?? '') === 'master') {
-                    $hasMaster = true;
-                    break;
-                }
-            }
             return [
                 'documents' => sortDocs($db['documents']),
                 'pixConfig' => $db['pixConfig'],
-                'hasMaster' => $hasMaster,
                 'stats' => [
                     'docsCount' => count($db['documents']),
                     'regsCount' => count($db['registrations']),
@@ -618,55 +645,6 @@ switch ($action) {
         }, true);
 
         respond($res);
-
-    case 'auth_setup_master':
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') respond(['error' => 'Método não permitido.'], 405);
-        $body = getJsonBody();
-        $name = trim((string)($body['name'] ?? ''));
-        $cpfDigits = preg_replace('/\D/', '', (string)($body['cpf'] ?? ''));
-        $pass = (string)($body['password'] ?? '');
-        if ($name === '' || !isValidCpf($cpfDigits) || strlen($pass) < 8) {
-            respond(['error' => 'Informe nome, CPF válido e senha com no mínimo 8 caracteres.'], 400);
-        }
-
-        $created = withDb(function (array &$db) use ($name, $cpfDigits, $pass): array {
-            foreach ($db['users'] as $u) {
-                if (($u['role'] ?? '') === 'master') {
-                    respond(['error' => 'Master Developer já está configurado.'], 409);
-                }
-            }
-            if (count($db['users']) >= MAX_USERS) {
-                respond(['error' => 'Limite máximo de ' . MAX_USERS . ' usuários atingido.'], 400);
-            }
-            $cpfH = hashCpf($cpfDigits);
-            foreach ($db['users'] as $u) {
-                if (($u['cpf'] ?? '') === $cpfDigits || ($u['cpfHash'] ?? '') === $cpfH) {
-                    respond(['error' => 'Já existe um gestor cadastrado com este CPF.'], 409);
-                }
-            }
-            $newUser = [
-                'id' => 'USR-MASTER-' . strtoupper(bin2hex(random_bytes(2))),
-                'name' => substr($name, 0, 100),
-                'cpf' => $cpfDigits,
-                'cpfHash' => $cpfH,
-                'cpfMasked' => maskCpf($cpfDigits),
-                'role' => 'master',
-                'passwordHash' => hashPass($cpfDigits, $pass),
-                'needsPasswordSetup' => false,
-                'createdAt' => gmdate('Y-m-d\TH:i:s.000\Z'),
-            ];
-            $db['users'][] = $newUser;
-            appendLog($db, [
-                'userId' => $newUser['id'],
-                'userName' => $newUser['name'],
-                'role' => $newUser['role'],
-                'action' => 'MASTER_SETUP_E_LOGIN',
-            ]);
-            return $newUser;
-        }, true);
-
-        $token = createSession($created);
-        respond(['token' => $token, 'user' => sanitizeUserPublic($created)]);
 
     case 'auth_login':
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') respond(['error' => 'Método não permitido.'], 405);
@@ -776,11 +754,14 @@ switch ($action) {
     case 'admin_state':
         $data = withDb(function (array $db): array {
             $user = requireAuth($db);
+            $visibleUsers = ($user['role'] === 'master')
+                ? $db['users']
+                : array_values(array_filter($db['users'], fn($u) => ($u['role'] ?? '') !== 'master'));
             return [
                 'user' => sanitizeUserPublic($user),
                 'documents' => sortDocs($db['documents']),
                 'registrations' => $db['registrations'],
-                'users' => array_map('sanitizeUserPublic', $db['users']),
+                'users' => array_map('sanitizeUserPublic', $visibleUsers),
                 'logs' => ($user['role'] === 'master') ? $db['logs'] : [],
                 'pixConfig' => $db['pixConfig'],
                 'maxUsers' => MAX_USERS,
