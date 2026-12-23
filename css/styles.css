@@ -1806,25 +1806,27 @@ main {
 .footer-bottom {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
+  justify-content: center;
   align-items: center;
   gap: 1rem;
   padding-top: 1.5rem;
   font-size: 0.8125rem;
+  text-align: center;
 }
 
 .footer-milionlux {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  color: rgba(255, 255, 255, 0.82);
-  font-size: 0.8125rem;
+  gap: 0.55rem;
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 0.875rem;
   line-height: 1.2;
 }
 
 .footer-milionlux__logo {
-  height: 26px;
+  height: 28px;
   width: auto;
   display: block;
   object-fit: contain;
