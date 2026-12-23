@@ -1806,18 +1806,18 @@ main {
 .footer-bottom {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-start;
   align-items: center;
   gap: 1rem;
   padding-top: 1.5rem;
   font-size: 0.8125rem;
-  text-align: center;
+  text-align: left;
 }
 
 .footer-milionlux {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   flex-wrap: wrap;
   gap: 0.55rem;
   color: rgba(255, 255, 255, 0.88);
